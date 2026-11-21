@@ -1,8 +1,10 @@
 export const KEY='cult-spain-demo-v1';
 export const serviceGroups=[
- {id:'cuts',name:'Cortes',description:'Cortes de mujer, hombre e infantiles. Flequillo y acabado con peinado.'},
- {id:'styling',name:'Peinados',description:'Lavado y peinado según la longitud. Ondas o rizos.'},
- {id:'color',name:'Coloración',description:'La técnica y el consumo de producto dependen de la longitud, densidad, tipo y estado del cabello.'}
+ {id:'cuts',name:'Cortes y barba',description:'Cortes de mujer, hombre e infantiles, flequillo y arreglo de barba.'},
+ {id:'styling',name:'Peinados',description:'Lavado y peinado según la longitud del cabello.'},
+ {id:'color',name:'Color',description:'Coloración, mechas y matiz con peinado.'},
+ {id:'techniques',name:'Técnicas',description:'Técnicas de coloración y acabado.'},
+ {id:'extras',name:'Tratamientos',description:'Complementos para añadir a tu cita en el salón.'}
 ];
 // Working booking durations. Consultations reserve the assessment, not the full treatment.
 const historicalServices=[
@@ -24,7 +26,7 @@ const historicalServices=[
  {id:'scalp-massage',group:'care',name:'Masaje del cuero cabelludo',duration:30,estimated:true,description:'Un momento de pausa y cuidado en el salón.'},
  {id:'aroma-ritual',group:'care',name:'Aromaterapia y masaje capilar',duration:60,estimated:true,description:'Un ritual de cuidado con aromas y masaje del cuero cabelludo.'}
 ];
-export const bookingServices=[
+const previousMenu=[
  {
   "id": "menu-mens",
   "group": "cuts",
@@ -186,7 +188,33 @@ export const bookingServices=[
   "description": ""
  }
 ];
-export const services=[...bookingServices,...historicalServices];
+const menuService=(id,group,name,duration)=>({id,group,name,duration,estimated:true,description:''});
+export const bookingServices=[
+ menuService('menu-mens','cuts','Corte de hombre',60),
+ menuService('salon-beard','cuts','Arreglo de barba',30),
+ menuService('salon-cut-beard','cuts','Corte de hombre + barba',60),
+ menuService('menu-fringe','cuts','Flequillo',30),
+ menuService('salon-women-style','cuts','Corte de mujer + lavado y peinado',60),
+ menuService('salon-girl','cuts','Corte de niña',60),
+ menuService('salon-boy','cuts','Corte de niño',60),
+ menuService('salon-style','styling','Lavado y peinado',60),
+ menuService('salon-style-long','styling','Lavado y peinado · Largo',60),
+ menuService('salon-style-extra-long','styling','Lavado y peinado · Extralargo',60),
+ menuService('salon-roots-style','color','Color de raíz + peinado',120),
+ menuService('salon-full-color-style','color','Color completo + peinado',120),
+ menuService('salon-highlights-style','color','Mechas + peinado',180),
+ menuService('salon-toner-style','color','Matiz + peinado',60),
+ menuService('menu-airtouch','techniques','AirTouch',180),
+ menuService('salon-babylights','techniques','Babylights',180),
+ menuService('salon-shatush','techniques','Shatush',180),
+ menuService('salon-sun-kiss','techniques','Sun Kiss (contouring)',180)
+];
+export const catalogueServices=[
+ ...bookingServices,
+ ...['Mascarilla','Nirvel Lam','Alter Ego 1/2/3 (calor)'].map(name=>({group:'extras',name,description:''}))
+];
+const currentIDs=new Set(bookingServices.map(s=>s.id));
+export const services=[...bookingServices,...previousMenu.filter(s=>!currentIDs.has(s.id)),...historicalServices];
 export const serviceLabel=s=>s.name+(s.consultation?' · consulta previa':'');
 export const serviceTiming=s=>s.consultation?`Consulta previa · ${s.duration} min`:`${s.duration} min${s.estimated?' aprox.':''}`;
 export const money=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);

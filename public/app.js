@@ -1,4 +1,4 @@
-import{bookingServices as services,serviceGroups,serviceLabel,serviceTiming,initial,today,addDays,slots,escapeHTML as esc}from'./model.js';
+import{bookingServices as services,catalogueServices,serviceGroups,serviceLabel,serviceTiming,initial,today,addDays,slots,escapeHTML as esc}from'./model.js';
 async function fetchState(){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
  try{const r=await fetch('/api/availability',{signal:controller.signal});if(!r.ok)throw Error('No se pudo cargar el calendario.');const data=await r.json();if(!Array.isArray(data.week)||data.week.length!==7)throw Error('Calendario no disponible.');return data}finally{clearTimeout(timeout)}
@@ -22,16 +22,16 @@ async function loadAvailability(){
 }
 $('#retry-calendar').onclick=loadAvailability;
 let catalogueGroup='cuts',bookingGroup='cuts';
-const groupButtons=selected=>serviceGroups.map(g=>`<button type="button" data-group="${g.id}" class="${g.id===selected?'selected':''}" aria-pressed="${g.id===selected}">${esc(g.name)}</button>`).join('');
+const groupButtons=(selected,groups=serviceGroups)=>groups.map(g=>`<button type="button" data-group="${g.id}" class="${g.id===selected?'selected':''}" aria-pressed="${g.id===selected}">${esc(g.name)}</button>`).join('');
 function renderCatalogue(){
  $('#service-groups').innerHTML=groupButtons(catalogueGroup);
  $('#group-description').textContent=serviceGroups.find(g=>g.id===catalogueGroup).description;
- $('#service-list').innerHTML=services.filter(s=>s.group===catalogueGroup).map((s,i)=>`<div class="service-row"><span>${String(i+1).padStart(2,'0')}</span><div><h3>${esc(s.name)}</h3><p>${esc(s.description)}</p><small class="service-time">${esc(serviceTiming(s))}</small></div><button data-service="${s.id}" aria-label="Elegir ${esc(serviceLabel(s))}">Reservar</button></div>`).join('');
+ $('#service-list').innerHTML=catalogueServices.filter(s=>s.group===catalogueGroup).map((s,i)=>`<div class="service-row"><span>${String(i+1).padStart(2,'0')}</span><div><h3>${esc(s.name)}</h3>${s.description?`<p>${esc(s.description)}</p>`:''}${s.id?`<small class="service-time">${esc(serviceTiming(s))}</small>`:''}</div>${s.id?`<button data-service="${s.id}" aria-label="Elegir ${esc(serviceLabel(s))}">Reservar</button>`:''}</div>`).join('');
 }
 function chooseService(id,scroll=false){if(submitting)return;const service=services.find(s=>s.id===id);if(!service)return;selectedService=service;bookingGroup=service.group;selectedTime='';selectedDate='';firstAvailable();render();if(scroll){if(matchMedia('(max-width:1000px)').matches)goToStep('date');else $('#reserva').scrollIntoView({behavior:'smooth'})}}
 function firstAvailable(){for(let i=0;i<=90;i++){const d=addDays(today(),i);if(slots(state,d,selectedService).length){selectedDate=d;month=d.slice(0,7);return}}}
 function render(){
- $('#booking-groups').innerHTML=groupButtons(bookingGroup);
+ $('#booking-groups').innerHTML=groupButtons(bookingGroup,serviceGroups.filter(g=>services.some(s=>s.group===g.id)));
  $('#booking-services').innerHTML=services.filter(s=>s.group===bookingGroup).map(s=>`<button type="button" class="booking-service ${s.id===selectedService.id?'selected':''}" data-service="${s.id}" aria-pressed="${s.id===selectedService.id}"><span>${esc(s.name)}</span><small>${esc(serviceTiming(s))}</small></button>`).join('');
  $('#service-selection-note').textContent=selectedService.consultation?'Esta cita es una consulta previa. El tratamiento completo se programa después de la valoración.':'Los tiempos son orientativos. El salón confirmará la duración según el servicio y tu cabello.';
  renderCalendar();renderTimes();
