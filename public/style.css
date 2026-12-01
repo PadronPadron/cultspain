@@ -18,11 +18,5 @@
 #telegram-connection code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#151515;border:1px solid #444;border-radius:8px;font-size:13px}
 
 .hero .button,.contact-section .button{justify-content:center}
-
-.brow-section{padding-top:0;scroll-margin-top:100px}
-.brow-panel{display:grid;grid-template-columns:0.85fr 1.15fr;align-items:center;gap:48px;padding:48px;border:1px solid #414141;border-radius:12px;background:linear-gradient(135deg,#262626,#121212);box-shadow:0 18px 48px #0007,inset 0 1px 0 #ffffff0d}
-.brow-heading h2{margin:16px 0;font-size:clamp(48px,6vw,80px);line-height:1.05;letter-spacing:-.04em;font-weight:500}
-.brow-heading>p:last-child{font-size:16px;color:#c9c9c9;line-height:1.6}
-.brow-copy h3{margin:0 0 16px;font-size:28px;font-weight:500;line-height:1.25;letter-spacing:-.03em}
-.brow-copy p{margin:0;max-width:460px;color:#c9c9c9;font-size:17px;line-height:1.75}
-@media(max-width:1000px){.brow-panel{grid-template-columns:1fr;gap:28px;padding:28px 22px}.brow-heading h2{font-size:52px}.brow-copy h3{font-size:24px}.brow-copy p{font-size:16px}.brow-section{scroll-margin-top:88px}}
+/* Multiple services stay selected while browsing categories. */
+.selected-services-list{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.selected-services-list button{border:1px solid #555;background:#242424;color:#eee;border-radius:5px;font:inherit;font-size:13px;line-height:1.4;padding:10px 12px;text-align:left}.selected-services-list button span{padding-left:10px}.service-checklist{border:1px solid #444;border-radius:6px;margin:0;padding:12px;max-height:300px;overflow:auto}.service-checklist legend{padding:0 6px;font-size:14px}.editor-form .service-checklist label{display:flex;align-items:center;gap:10px;padding:8px 0;margin:0;font-size:14px}.editor-form .service-checklist input{width:20px;min-height:20px;height:20px;flex:none;margin:0}.service-checklist small{color:#aaa;padding-left:10px;font-size:12px}

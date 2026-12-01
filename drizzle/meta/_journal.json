@@ -64,6 +64,27 @@
       "when": 1796148986647,
       "tag": "0008_shop_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796150078297,
+      "tag": "0009_shop_purchasing",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796151071548,
+      "tag": "0010_lowly_maria_hill",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796151277558,
+      "tag": "0011_first_lady_bullseye",
+      "breakpoints": true
     }
   ]
 }

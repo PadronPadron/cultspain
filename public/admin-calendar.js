@@ -27,7 +27,7 @@ function bookingCard(booking, serviceLabel, layout, displayDate) {
   const when = date===displayDate ? `<time datetime="${esc(`${date}T${time}`)}">${esc(time)}</time>` : '<span class="agenda-continuation">Continúa</span>';
   return `<button type="button" class="agenda-booking agenda-${status}"
     id="agenda-${layout}-${displayDate}-${esc(id)}" data-manage-booking="${esc(id)}"
-    ${layout==='month'&&['pending','confirmed'].includes(status)?'draggable="true"':''}
+    ${layout==='month'&&['pending','confirmed','completed'].includes(status)?'draggable="true"':''}
     title="${esc(`${time} · ${name} · ${serviceLabel(service)}`)}">
     ${when}
     <strong>${esc(name||'Sin nombre')}</strong>

@@ -1,3 +1,4 @@
+import {resolveServices} from './salon-services';
 import {ensureICloud,icloudBusy} from './icloud';
 import {pushQueueStmt} from './push';
 import {InputError,required,text,date,email} from './accounting';
@@ -6,8 +7,7 @@ import {notificationStmt,flushNotifications} from './notifications';
 // @ts-ignore Shared scheduling rules.
 import {bookingServices,adminTimeAvailable,validBookingDuration} from '../public/model.js';
 export async function createAppointment(b:any,actor:string){
- const service=bookingServices.find((s:any)=>s.id===b.service);
- if(!service)throw new InputError('Selecciona un servicio válido.');
+ const service=await resolveServices(b.services||b.service,true);
  const duration=b.duration,day=date(b.date),time=required(b.time,'Hora',5);
  if(!validBookingDuration(duration))throw new InputError('Introduce una duración válida.');
  if(!['pending','confirmed'].includes(b.status))throw new InputError('Selecciona el estado de la cita.');
@@ -26,7 +26,7 @@ export async function createAppointment(b:any,actor:string){
   if(matches.length!==1)commands.push(stmt('INSERT INTO clients(id,created_at,updated_at,first_name,last_name,phone,email) VALUES(?,?,?,?,?,?,?)',[client.id,stamp,stamp,firstName,lastName,phone,mail]));
  }
  const key=id();commands.push(pushQueueStmt(b.status==='confirmed'?'confirm':'request',key,day,time));
- commands.push(stmt('INSERT INTO bookings(id,client_id,date,time,service,duration,price_cents,price_confirmed,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',[key,client.id,day,time,service.id,duration,0,0,b.status,stamp]),notificationStmt(key,b.status==='confirmed'?'confirm':'request',day,time,service.id,false,duration),auditStmt(actor,'bookings',key,'create',null,{clientId:client.id,date:day,time,service:service.id,duration,status:b.status}));
+ commands.push(stmt('INSERT INTO bookings(id,client_id,date,time,service,duration,price_cents,price_confirmed,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',[key,client.id,day,time,service.id,duration,0,0,b.status,stamp]),notificationStmt(key,b.status==='confirmed'?'confirm':'request',day,time,service.id,false,duration,service.label),auditStmt(actor,'bookings',key,'create',null,{clientId:client.id,date:day,time,service:service.id,duration,status:b.status}));
  await calendarBatch(version,commands);
  try{await flushNotifications(1)}catch{}
  return {id:key,date:day,time,status:b.status};

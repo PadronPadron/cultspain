@@ -13,9 +13,11 @@ function fixture(){
  const stmt=(sql,args=[])=>({run:()=>db.prepare(sql).run(...args),all:async()=>({results:db.prepare(sql).all(...args)}),first:()=>db.prepare(sql).get(...args)});
  const storeSource=readFileSync(new URL('../lib/store.ts',import.meta.url),'utf8').slice(readFileSync(new URL('../lib/store.ts',import.meta.url),'utf8').indexOf('export async function guardedBatch'));
  const deps={ensureICloud:async()=>{},icloudBusy:async()=>busy,...accounting,...model,stmt,id:()=>crypto.randomUUID(),now:()=>new Date().toISOString(),one:async(sql,args=[])=>db.prepare(sql).get(...args),all:async(sql,args=[])=>db.prepare(sql).all(...args),database:()=>({batch:async commands=>{db.exec('BEGIN');try{const result=commands.map(c=>c.run());db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}})};
- Object.assign(deps,new Function(...Object.keys(deps),stripTypeScriptTypes(storeSource.replaceAll('export ',''))+';return {calendarVersion,calendarBatch}')(...Object.values(deps)));
+ Object.assign(deps,new Function(...Object.keys(deps),stripTypeScriptTypes(storeSource.replaceAll('export ',''))+';return {calendarVersion,calendarBatch,revisionBatch}')(...Object.values(deps)));
  deps.auditStmt=(actor,type,key,action,before,after)=>stmt('INSERT INTO audit_log(id,at,actor,entity_type,entity_id,action,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)',[deps.id(),deps.now(),actor,type,key,action,JSON.stringify(before),JSON.stringify(after)]);
  deps.notificationStmt=(key,event,day,time,service,pending,duration)=>stmt("INSERT INTO notifications(id,booking_id,event,payload,status,attempts,updated_at,next_attempt_at,last_error,channel) VALUES(?,?,?,?,'pending',0,?,?,'','telegram')",[deps.id(),key,event,JSON.stringify({day,time,service,pending,duration}),deps.now(),deps.now()]);deps.flushNotifications=async()=>{};deps.pushQueueStmt=()=>stmt('SELECT 1');
+ deps.camel=row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/_([a-z])/g,(_,c)=>c.toUpperCase()),v]));
+ Object.assign(deps,load('lib/salon-services.ts',deps,['salonServices','resolveServices','putSalonService','salonServiceTitle']));
  return {setBusy:value=>busy=value,db,...load('lib/create-appointment.ts',deps,['createAppointment']),...load('lib/booking-actions.ts',deps,['changeBooking']),...deps};
 }
 test('owner agenda creates, reuses client, edits service, rejects overlaps and stale updates, then releases cancelled time',async()=>{
@@ -104,4 +106,24 @@ test('cancelled appointments disappear from both month and daily calendar, inclu
   assert(!html.includes('Cancelled only'));assert(!html.includes('data-manage-booking="cancelled-test"'));assert(html.includes('No hay citas para este día.'));
  }
  assert.equal(row.status,'cancelled');
+});
+
+test('salon catalogue edits affect multi-service durations, archive preserves old bookings and owner overrides remain free',async()=>{
+ const f=fixture();const first=model.bookingServices[0].id,second=model.bookingServices[1].id;
+ let selection=await f.resolveServices([first,second]);assert.equal(selection.duration,90);assert.equal(selection.id,first+'|'+second);assert(selection.label.includes('Corte de hombre'));
+ const catalogue=await f.salonServices(true),row=catalogue.find(s=>s.id===second);await f.putSalonService(second,{...row,duration:22,revision:row.revision},'owner');selection=await f.resolveServices([first,second]);assert.equal(selection.duration,82);
+ const day=model.addDays(model.today(),190),booking=await f.createAppointment({services:[first,second],date:day,time:'06:07',duration:2000,status:'confirmed'},'owner');assert.equal((await f.one('SELECT service FROM bookings WHERE id=?',[booking.id])).service,selection.id);
+ const current=(await f.salonServices(true)).find(s=>s.id===second);await f.putSalonService(second,{action:'archive',revision:current.revision},'owner');await assert.rejects(f.resolveServices([second]));
+ assert((await f.salonServiceTitle(selection.id)).includes(row.name));assert.equal((await f.resolveServices([first,second],true,selection.id)).id,selection.id);
+ const extra=await f.putSalonService(undefined,{name:'Prueba servicio',group:'brows',duration:null,bookable:false},'owner');assert(!(await f.resolveServices([extra.id],true)).duration);await assert.rejects(f.resolveServices([extra.id]));
+ await f.changeBooking(booking.id,{action:'reschedule',date:model.addDays(day,3),time:'08:09',duration:1,services:[first,second],expectedDate:day,expectedTime:'06:07'},'owner',false);assert.equal((await f.one('SELECT duration FROM bookings WHERE id=?',[booking.id])).duration,1);f.db.close();
+});
+
+test('completed appointments can move and change status while their recorded income is preserved',async()=>{
+ const f=fixture(),date=model.addDays(model.today(),180),b=await f.createAppointment({service:model.bookingServices[0].id,date,time:'09:00',duration:60,status:'confirmed'},'owner');
+ await f.changeBooking(b.id,{action:'complete'},'owner',false);await f.changeBooking(b.id,{action:'pay',date,paidCents:3000},'owner',false);
+ await f.changeBooking(b.id,{action:'reschedule',date:model.addDays(date,1),time:'10:15',duration:1,expectedDate:date,expectedTime:'09:00'},'owner',false);
+ let row=await f.one('SELECT * FROM bookings WHERE id=?',[b.id]);assert.equal(row.status,'completed');assert.equal(row.time,'10:15');assert.equal(row.paid_cents,3000);assert.equal((await f.all('SELECT * FROM incomes')).length,1);
+ const html=bookingCalendar([{...row,service:row.service,name:'Done',date:row.date,time:row.time}],row.date,row.date,x=>x);assert.match(html,/data-manage-booking="[^"]+"\s+draggable="true"/);
+ await f.changeBooking(b.id,{action:'status',status:'confirmed'},'owner',false);await f.changeBooking(b.id,{action:'cancel'},'owner',false);row=await f.one('SELECT * FROM bookings WHERE id=?',[b.id]);assert.equal(row.status,'cancelled');assert.equal(row.paid_cents,3000);assert.equal((await f.all('SELECT * FROM incomes')).length,1);f.db.close();
 });

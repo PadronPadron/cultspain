@@ -28,3 +28,5 @@ $('#shop-categories').onclick=e=>{const b=e.target.closest('[data-category]');if
 $('#shop-search').oninput=e=>{query=e.target.value;render();};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||submitting)return;if(b.hasAttribute('data-close'))return b.closest('dialog').close();if(b.dataset.add)return add(b.dataset.add);if(b.dataset.detail)return detail(b.dataset.detail);if(b.dataset.qty){const row=cart.find(x=>x.id===b.dataset.qty);if(row){row.quantity+=Number(b.dataset.delta);row.quantity=Math.min(99,row.quantity);cart=cart.filter(x=>x.quantity>0);requestKey=crypto.randomUUID();remember();renderCart();}}if(b.dataset.remove){cart=cart.filter(x=>x.id!==b.dataset.remove);requestKey=crypto.randomUUID();remember();renderCart();}});
 remember();load();
+
+window.addEventListener('focus',()=>{if(!submitting)load();});window.addEventListener('storage',e=>{if(e.key==='cultspain.shop.updated'&&!submitting)load();});

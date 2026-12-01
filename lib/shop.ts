@@ -1,4 +1,4 @@
-import {cataloguePhoto} from './shop-photos';
+import {cataloguePhoto,catalogueCode} from './shop-photos';
 import {env} from 'cloudflare:workers';
 import {InputError,text,required,cents,date,email,sniffFile} from './accounting';
 import {admin,sameOrigin,database,all,one,stmt,camel,id,now,auditStmt,guardedBatch,revisionBatch} from './store';
@@ -13,7 +13,7 @@ async function products(privateData=false){
  return rows.map(p=>{
   const photos=images.filter(i=>i.product_id===p.id).map(i=>({id:i.id,url:imageURL(i,privateData)}));
   const fallback=cataloguePhoto(p.name,p.brand);if(!photos.length&&fallback)photos.push({id:'',url:fallback});
-  if(privateData)return {...camel(p),photos};
+  if(privateData)return {...camel(p),sku:p.sku||catalogueCode(p.name,p.brand),photos};
   return {id:p.id,name:p.name,brand:p.brand,category:p.category,size:p.size,description:p.description,priceCents:p.price_cents,availability:p.stock===0?'out':'consult',photos};
  });
 }
@@ -26,13 +26,18 @@ export async function putProduct(key:string|undefined,b:any,actor:string){
  const old=key?await one('SELECT * FROM shop_products WHERE id=?',[key]):null;
  if(key&&!old)throw new InputError('Producto no encontrado.',404);
  if(old&&b.revision!==old.revision)throw new InputError('El producto ha cambiado. Actualiza la página.',409);
+ if(old&&b.action==='price'){
+  const price=b.priceCents===null?null:cents(b.priceCents);if(price===0)throw new InputError('Introduce un precio mayor que cero.');
+  await revisionBatch('shop_products',key!,old.revision,[stmt('UPDATE shop_products SET price_cents=?,revision=revision+1,updated_at=? WHERE id=?',[price,now(),key]),auditStmt(actor,'shop_products',key!,'retail_price',old,{priceCents:price})]);return {id:key,revision:old.revision+1,priceCents:price};
+ }
  if(old&&['archive','restore'].includes(b.action)){
   const archived=b.action==='archive'?1:0;await revisionBatch('shop_products',key!,old.revision,[stmt('UPDATE shop_products SET archived=?,published=CASE WHEN ?=1 THEN 0 ELSE published END,revision=revision+1,updated_at=? WHERE id=?',[archived,archived,now(),key]),auditStmt(actor,'shop_products',key!,b.action,old,{archived})]);return {id:key};
  }
  const price=b.priceCents===null||b.priceCents===undefined?null:cents(b.priceCents);
  if(price===0)throw new InputError('Introduce un precio mayor que cero o déjalo sin confirmar.');
  if(!categories.includes(b.category))throw new InputError('Selecciona una categoría.');
- const values:any={name:required(b.name,'Producto',180),brand:text(b.brand,100),category:b.category,size:text(b.size,80),sku:text(b.sku,100),description:text(b.description,3000),price_cents:price,cost_cents:cents(b.costCents??0),stock:integer(b.stock??null,'las existencias',true),published:b.published===true?1:0,updated_at:now()};
+ const supplierId=b.supplierId===undefined?(old?.supplier_id||null):b.supplierId||null;if(supplierId&&!await one('SELECT id FROM suppliers WHERE id=? AND (archived=0 OR id=?)',[supplierId,old?.supplier_id||'']))throw new InputError('Proveedor no encontrado.');
+ const values:any={supplier_id:supplierId,name:required(b.name,'Producto',180),brand:text(b.brand,100),category:b.category,size:text(b.size,80),sku:text(b.sku,100),description:text(b.description,3000),price_cents:price,cost_cents:old?old.cost_cents:cents(b.costCents??0),stock:integer(b.stock??null,'las existencias',true),published:b.published===true?1:0,updated_at:now()};
  const keyId=key||id();if(!old){values.id=keyId;values.created_at=values.updated_at;}
  const fields=Object.keys(values),command=old?stmt(`UPDATE shop_products SET ${fields.map(f=>f+'=?').join(',')},revision=revision+1 WHERE id=?`,[...Object.values(values),keyId]):stmt(`INSERT INTO shop_products(${fields.join(',')}) VALUES(${fields.map(()=>'?')})`,Object.values(values));
  const commands=[command,auditStmt(actor,'shop_products',keyId,old?'update':'create',old,values)];
@@ -53,7 +58,7 @@ export async function importMaterials(ids:any,actor:string){
   const category=/SHAMPOO/i.test(name)?'champu':/CONDITIONER/i.test(name)?'acondicionador':/MASK/i.test(name)?'mascarilla':/OIL/i.test(name)?'aceite':'otros';
   conditions.push('EXISTS(SELECT 1 FROM materials WHERE id=? AND revision=? AND archived=0)');args.push(m.id,m.revision);
   // Existing material prices are purchase costs; retail prices and stock remain unconfirmed.
-  commands.push(stmt('INSERT INTO shop_products(id,created_at,updated_at,name,brand,category,size,cost_cents,supplier_id,source_material_id) VALUES(?,?,?,?,?,?,?,?,?,?)',[productId,stamp,stamp,name,m.brand,category,m.sku,m.price_cents,m.supplier_id,m.id]),stmt('UPDATE materials SET archived=1,revision=revision+1,updated_at=? WHERE id=?',[stamp,m.id]),auditStmt(actor,'materials',m.id,'move_to_shop',m,{productId}),auditStmt(actor,'shop_products',productId,'import_material',null,{materialId:m.id,costCents:m.price_cents}));
+  commands.push(stmt('INSERT INTO shop_products(id,created_at,updated_at,name,brand,category,size,sku,cost_cents,supplier_id,source_material_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[productId,stamp,stamp,name,m.brand,category,m.sku,catalogueCode(name,m.brand),m.price_cents,m.supplier_id,m.id]),stmt('UPDATE materials SET archived=1,revision=revision+1,updated_at=? WHERE id=?',[stamp,m.id]),auditStmt(actor,'materials',m.id,'move_to_shop',m,{productId}),auditStmt(actor,'shop_products',productId,'import_material',null,{materialId:m.id,costCents:m.price_cents}));
  }
  await guardedBatch(conditions.join(' AND '),args,commands);return {count:materials.length};
 }
@@ -140,9 +145,32 @@ export async function changeStock(key:string,b:any,actor:string){
  const after=['initial','adjustment'].includes(b.kind)?qty:p.stock+qty;integer(after,'las existencias finales');
  const reason=b.kind==='adjustment'?required(b.reason,'Motivo del ajuste',500):text(b.reason,500)||({initial:'Inventario inicial',receipt:'Entrada de mercancía',return:'Devolución de mercancía'} as any)[b.kind];
  const documentId=b.documentId?required(b.documentId,'Documento',80):null;if(documentId&&!await one('SELECT id FROM shop_documents WHERE id=?',[documentId]))throw new InputError('Documento no encontrado.');
+ if(b.kind==='receipt'&&!documentId&&!text(b.invoiceNumber,100))throw new InputError('Indica el número de factura o adjunta el justificante de la entrada.');
  const cost=b.costCents===undefined?p.cost_cents:cents(b.costCents);
+ if(cost!==p.cost_cents&&!documentId&&!text(b.invoiceNumber,100))throw new InputError('Indica la factura para actualizar el coste de compra.');
  await revisionBatch('shop_products',key,p.revision,[stmt('UPDATE shop_products SET stock=?,cost_cents=?,revision=revision+1,updated_at=? WHERE id=?',[after,cost,now(),key]),stockMovement({productId:key,kind:b.kind,delta:after-(p.stock??0),before:p.stock,after,cost,date:date(b.date),reason,actor,invoiceNumber:text(b.invoiceNumber,100),documentId}),auditStmt(actor,'shop_products',key,'stock',p,{kind:b.kind,stock:after,documentId,invoiceNumber:b.invoiceNumber,reason})]);return {id:key,stock:after};
 }
+export async function stockInventory(b:any,actor:string){
+ if(!Array.isArray(b.products)||!b.products.length||b.products.length>100)throw new InputError('Selecciona los productos.');const qty=integer(b.quantity,'las unidades'),reason=required(b.reason,'Motivo del inventario',500),day=date(b.date),conditions:string[]=[],args:any[]=[],commands:D1PreparedStatement[]=[];
+ for(const item of b.products){const p=await one('SELECT * FROM shop_products WHERE id=? AND archived=0',[required(item.id,'Producto',80)]);if(!p||p.revision!==item.revision)throw new InputError('El stock ha cambiado. Actualiza la página.',409);conditions.push('EXISTS(SELECT 1 FROM shop_products WHERE id=? AND revision=?)');args.push(p.id,p.revision);commands.push(stmt('UPDATE shop_products SET stock=?,revision=revision+1,updated_at=? WHERE id=?',[qty,now(),p.id]),stockMovement({productId:p.id,kind:p.stock===null?'initial':'adjustment',delta:qty-(p.stock??0),before:p.stock,after:qty,cost:p.cost_cents,date:day,reason,actor}),auditStmt(actor,'shop_products',p.id,'inventory',p,{stock:qty,reason}));}
+ await guardedBatch(conditions.join(' AND '),args,commands);return {count:b.products.length};
+}
+export async function putPurchaseOrder(key:string|undefined,b:any,actor:string){
+ const old=key?await one('SELECT * FROM shop_purchase_orders WHERE id=?',[key]):null;if(key&&!old)throw new InputError('Pedido no encontrado.',404);if(old&&b.revision!==old.revision)throw new InputError('El pedido ha cambiado. Actualiza la página.',409);
+ if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>100)throw new InputError('Añade entre 1 y 100 productos.');if(!['draft','prepared','ordered','cancelled'].includes(b.status))throw new InputError('Selecciona un estado.');
+ const supplierRow=await one('SELECT * FROM suppliers WHERE id=? AND archived=0',[required(b.supplierId,'Proveedor',80)]);if(!supplierRow)throw new InputError('Selecciona un proveedor activo.');
+ const lines:any[]=[],seen=new Set();for(const item of b.lines){const product=await one('SELECT * FROM shop_products WHERE id=? AND archived=0',[required(item.productId,'Producto',80)]);if(!product)throw new InputError('Producto no encontrado.');if(product.supplier_id!==supplierRow.id)throw new InputError('Este producto pertenece a otro proveedor. Revisa la selección.');if(seen.has(product.id))throw new InputError('Agrupa las unidades de un mismo producto.');seen.add(product.id);const quantity=integer(item.quantity,'las unidades');if(!quantity)throw new InputError('Al menos una unidad por producto.');lines.push({id:id(),productId:product.id,name:product.name,sku:product.sku||catalogueCode(product.name,product.brand),size:product.size,quantity});}
+ const recordId=key||id(),stamp=now(),day=date(b.date),supplier=supplierRow.name,notes=text(b.notes,2000),commands:D1PreparedStatement[]=[];
+ if(old)commands.push(stmt('UPDATE shop_purchase_orders SET date=?,supplier_name=?,supplier_id=?,status=?,notes=?,revision=revision+1,updated_at=? WHERE id=?',[day,supplier,supplierRow.id,b.status,notes,stamp,recordId]),stmt('DELETE FROM shop_purchase_lines WHERE order_id=?',[recordId]));
+ else commands.push(stmt('INSERT INTO shop_purchase_orders(id,created_at,updated_at,reference,date,supplier_name,supplier_id,status,notes) VALUES(?,?,?,?,?,?,?,?,?)',[recordId,stamp,stamp,'PC-'+day.replaceAll('-','')+'-'+recordId.slice(0,8).toUpperCase(),day,supplier,supplierRow.id,b.status,notes]));
+ for(const l of lines)commands.push(stmt('INSERT INTO shop_purchase_lines(id,order_id,product_id,name,sku,size,quantity) VALUES(?,?,?,?,?,?,?)',[l.id,recordId,l.productId,l.name,l.sku,l.size,l.quantity]));commands.push(auditStmt(actor,'shop_purchase_orders',recordId,old?'update':'create',old,{supplier,lines,status:b.status}));if(old)await revisionBatch('shop_purchase_orders',recordId,old.revision,commands);else await database().batch(commands);return {id:recordId};
+}
+export async function putShopSupplier(key:string|undefined,b:any,actor:string){
+ const old=key?await one('SELECT * FROM suppliers WHERE id=?',[key]):null;if(key&&!old)throw new InputError('Proveedor no encontrado.',404);if(old&&b.revision!==old.revision)throw new InputError('El proveedor ha cambiado. Actualiza la página.',409);
+ if(old&&['archive','restore'].includes(b.action)){await revisionBatch('suppliers',key!,old.revision,[stmt('UPDATE suppliers SET archived=?,revision=revision+1,updated_at=? WHERE id=?',[b.action==='archive'?1:0,now(),key]),auditStmt(actor,'suppliers',key!,b.action,old,{area:'shop'})]);return {id:key};}
+ const values:any={name:required(b.name,'Proveedor',180),nif:text(b.nif,30),phone:text(b.phone,30),email:email(b.email),contact:text(b.contact,150),address:text(b.address,500),notes:text(b.notes,3000),updated_at:now()},recordId=key||id();if(!old){values.id=recordId;values.created_at=values.updated_at;}const fields=Object.keys(values),command=old?stmt(`UPDATE suppliers SET ${fields.map(k=>k+'=?').join(',')},revision=revision+1 WHERE id=?`,[...Object.values(values),recordId]):stmt(`INSERT INTO suppliers(${fields.join(',')}) VALUES(${fields.map(()=>'?').join(',')})`,Object.values(values)),commands=[command,auditStmt(actor,'suppliers',recordId,old?'update':'create',old,{...values,area:'shop'})];if(old)await revisionBatch('suppliers',recordId,old.revision,commands);else await database().batch(commands);return {id:recordId};
+}
+async function purchaseOrders(){const lines=await all('SELECT * FROM shop_purchase_lines ORDER BY rowid');return(await all('SELECT * FROM shop_purchase_orders ORDER BY created_at DESC LIMIT 1000')).map(o=>({...camel(o),lines:lines.filter(l=>l.order_id===o.id).map(camel)}));}
 export async function shopAPI(request:Request){
  const u=new URL(request.url),privatePath=u.pathname.startsWith('/api/admin/'),parts=u.pathname.split('/').filter(Boolean).slice(privatePath?3:2),[type,key,action]=parts;
  if(request.method!=='GET')sameOrigin(request);
@@ -158,7 +186,10 @@ export async function shopAPI(request:Request){
   if(request.method==='POST'&&type==='orders')return json(await createShopOrder(await request.json()),201);
   throw new InputError('Ruta no encontrada.',404);
  }
- if(request.method==='GET'&&!type)return json({products:await products(true),orders:await orders(),movements:(await all('SELECT m.*,p.name AS product_name,o.reference AS order_reference FROM shop_stock_movements m JOIN shop_products p ON p.id=m.product_id LEFT JOIN shop_orders o ON o.id=m.order_id ORDER BY m.created_at DESC LIMIT 1000')).map(camel),customers:(await all("SELECT * FROM shop_customers WHERE id!='walk-in' ORDER BY first_name")).map(camel),incomes:(await all('SELECT * FROM shop_incomes ORDER BY date DESC')).map(camel),expenses:(await all('SELECT * FROM shop_expenses ORDER BY date DESC')).map(camel),materials:(await all('SELECT * FROM materials WHERE archived=0 ORDER BY name')).map(camel),paymentEnabled:false});
+ if(request.method==='GET'&&!type)return json({products:await products(true),orders:await orders(),purchases:await purchaseOrders(),suppliers:(await all('SELECT * FROM suppliers ORDER BY name')).map(camel),movements:(await all('SELECT m.*,p.name AS product_name,o.reference AS order_reference FROM shop_stock_movements m JOIN shop_products p ON p.id=m.product_id LEFT JOIN shop_orders o ON o.id=m.order_id ORDER BY m.created_at DESC LIMIT 1000')).map(camel),customers:(await all("SELECT * FROM shop_customers WHERE id!='walk-in' ORDER BY first_name")).map(camel),incomes:(await all('SELECT * FROM shop_incomes ORDER BY date DESC')).map(camel),expenses:(await all('SELECT * FROM shop_expenses ORDER BY date DESC')).map(camel),materials:(await all('SELECT * FROM materials WHERE archived=0 ORDER BY name')).map(camel),paymentEnabled:false});
+ if(type==='suppliers'&&['POST','PUT'].includes(request.method))return json(await putShopSupplier(key,await request.json(),actor));
+ if(type==='inventory'&&request.method==='POST')return json(await stockInventory(await request.json(),actor));
+ if(type==='purchases'&&['POST','PUT'].includes(request.method))return json(await putPurchaseOrder(key,await request.json(),actor));
  if(type==='manual-orders'&&request.method==='POST')return json(await createManualOrder(await request.json(),actor),201);
  if(type==='documents'&&key&&request.method==='GET'){
   const d=await one('SELECT * FROM shop_documents WHERE id=?',[key]);if(!d)throw new InputError('Documento no encontrado.',404);const object=await env.BUCKET?.get(d.object_key);if(!object)throw new InputError('Archivo no encontrado.',404);

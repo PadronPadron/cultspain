@@ -1,0 +1,1 @@
+ALTER TABLE `shop_purchase_orders` ADD `supplier_id` text REFERENCES suppliers(id);

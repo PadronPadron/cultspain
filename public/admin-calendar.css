@@ -142,3 +142,11 @@
 .agenda-cell-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .agenda-cell-heading .agenda-add-day { font-size: 12px; border-color: #656565; padding: 4px; }
 @media (max-width: 1020px) { .agenda-cell-heading { display: none; } }
+
+.booking-client-summary{margin:20px 0 24px;padding-bottom:16px;border-bottom:1px solid #555}
+.booking-client-summary .detail-line{font-size:15px;gap:16px}
+.booking-client-summary .detail-line>span:last-child{min-width:0;overflow-wrap:anywhere}
+.booking-phone-link{font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.booking-client-notes{margin-top:16px;font-size:14px;line-height:1.6}
+.booking-client-notes small{color:#aaa;font-size:12px}
+.booking-client-notes p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}

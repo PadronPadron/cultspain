@@ -22,3 +22,8 @@
 
 /icloud-connect.js
   Cache-Control: no-cache
+/admin-shop*
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+/admin-shop.js
+  Cache-Control: no-store
