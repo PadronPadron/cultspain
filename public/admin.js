@@ -4,7 +4,7 @@ import { bookingCalendar, shiftBookingMonth } from './admin-calendar.js';
 import { readAdminNavigation, saveAdminNavigation } from './admin-navigation.js';
 const appointmentApp=document.body.classList.contains('agenda-app');
 const $=s=>document.querySelector(s),content=$('#admin-content'),dialog=$('#client-dialog');let refreshVersion=0;let state,view=location.hash.slice(1)||(appointmentApp?'bookings':'overview'),search='',timer,includeArchived=false,from=today().slice(0,7)+'-01',to=today();
-const labels={overview:'Resumen',bookings:'Citas',clients:'Clientes',finance:'Finanzas',materials:'Materiales',suppliers:'Proveedores',orders:'Pedidos',documents:'Documentos',notifications:'Avisos',schedule:'Horario'};
+const labels={overview:'Resumen',bookings:'Citas',clients:'Clientes',finance:'Finanzas',materials:'Materiales',suppliers:'Proveedores',documents:'Documentos',notifications:'Avisos',schedule:'Horario'};
 const navigationKey=appointmentApp?'cultspain.agenda.navigation.v1':'cultspain.admin.navigation.v1';
 const navigation=readAdminNavigation(navigationKey,appointmentApp?['bookings','schedule']:Object.keys(labels),location.hash,today());
 view=navigation.view;

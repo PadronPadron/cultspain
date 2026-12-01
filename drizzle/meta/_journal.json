@@ -50,6 +50,20 @@
       "when": 1793197934711,
       "tag": "0006_military_robin_chapel",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796148875961,
+      "tag": "0007_shop",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796148986647,
+      "tag": "0008_shop_stock",
+      "breakpoints": true
     }
   ]
 }
