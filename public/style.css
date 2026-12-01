@@ -20,3 +20,25 @@
 .hero .button,.contact-section .button{justify-content:center}
 /* Multiple services stay selected while browsing categories. */
 .selected-services-list{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.selected-services-list button{border:1px solid #555;background:#242424;color:#eee;border-radius:5px;font:inherit;font-size:13px;line-height:1.4;padding:10px 12px;text-align:left}.selected-services-list button span{padding-left:10px}.service-checklist{border:1px solid #444;border-radius:6px;margin:0;padding:12px;max-height:300px;overflow:auto}.service-checklist legend{padding:0 6px;font-size:14px}.editor-form .service-checklist label{display:flex;align-items:center;gap:10px;padding:8px 0;margin:0;font-size:14px}.editor-form .service-checklist input{width:20px;min-height:20px;height:20px;flex:none;margin:0}.service-checklist small{color:#aaa;padding-left:10px;font-size:12px}
+
+/* Finance descriptions wrap in their own column instead of widening the ledger. */
+.admin-body .finance-description-field textarea{min-height:140px;line-height:1.6;resize:vertical}
+@media(min-width:1001px){
+ .admin-body .finance-record-table[data-record-type=expenses],.admin-body .finance-record-table[data-record-type=incomes]{table-layout:fixed;width:100%;white-space:normal}
+ .admin-body .finance-record-table[data-record-type=expenses] th,.admin-body .finance-record-table[data-record-type=expenses] td,.admin-body .finance-record-table[data-record-type=incomes] th,.admin-body .finance-record-table[data-record-type=incomes] td{white-space:normal;overflow-wrap:anywhere;vertical-align:top;line-height:1.6;padding:16px 12px}
+ .admin-body .finance-record-table[data-record-type=expenses] td small,.admin-body .finance-record-table[data-record-type=incomes] td small{white-space:normal;overflow-wrap:anywhere}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(1){width:9%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(2){width:33%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(3){width:10%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(4){width:12%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(5){width:7%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(6){width:8%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(7){width:8%}
+ .admin-body .finance-record-table[data-record-type=expenses] th:nth-child(8){width:13%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(1){width:12%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(2){width:34%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(3){width:15%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(4){width:12%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(5){width:11%}
+ .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(6){width:16%}
+}

@@ -47,6 +47,7 @@ test('supplier invoices remain unpaid until an explicit manual payment and do no
  const f=fixture(),body={date:'2026-11-16',category:'Compras',description:'Supplier invoice',amountCents:12100,paymentMethod:'other',documentNumber:'DEMO-INVOICE',notes:'Base 100.00; IVA 21.00'};
  const request=(method,path,data)=>new Request('https://example.com/api/admin/shop/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  const saved=await(await f.shopAPI(request('POST','expenses',body))).json();let row=await f.one('SELECT * FROM shop_expenses WHERE id=?',[saved.id]);assert.equal(row.payment_status,'unpaid');assert.equal(row.paid_date,'');assert.equal((await f.all('SELECT * FROM shop_incomes')).length,0);assert.equal((await f.all('SELECT * FROM shop_stock_movements')).length,0);
+ await f.shopAPI(request('PUT','expenses/'+saved.id,{...body,revision:row.revision,reason:'Owner confirmed paid, date unknown',paymentStatus:'paid',paidDate:''}));row=await f.one('SELECT * FROM shop_expenses WHERE id=?',[saved.id]);assert.equal(row.payment_status,'paid');assert.equal(row.paid_date,'');
  await f.shopAPI(request('PUT','expenses/'+saved.id,{...body,revision:row.revision,reason:'Payment verified',paymentStatus:'paid',paidDate:'2026-12-01'}));row=await f.one('SELECT * FROM shop_expenses WHERE id=?',[saved.id]);assert.equal(row.payment_status,'paid');assert.equal(row.paid_date,'2026-12-01');f.db.close();
 });
 test('invoice cost correction preserves the confirmed count and records a zero-unit movement',async()=>{
