@@ -5,7 +5,7 @@ import {calendarFeed,secretHash} from '../../../lib/calendar-feed';
 import {pushPublicKey,savePush,testPush,pushQueueStmt} from '../../../lib/push';
 import {beautyAPI} from '../../../lib/beauty';
 import {env} from 'cloudflare:workers';
-import{InputError,text,required,cents,date,email,totals,sniffFile,quantity}from'../../../lib/accounting';
+import{InputError,text,required,cents,date,email,expenseTotals,sniffFile,quantity}from'../../../lib/accounting';
 import{admin,sameOrigin,database,stmt,all,one,auditStmt,camel,now,id,revisionBatch,calendarVersion,calendarBatch}from'../../../lib/store';
 // @ts-ignore Shared pure scheduling rules; no browser APIs are called by these functions.
 import{initial,services,serviceLabel,bookingServices,slots,conflicts,validHours,min,today}from'../../../public/model.js';
@@ -32,7 +32,7 @@ async function dataFor(table:string,b:any,old:any){
  if(table==='suppliers')return {name:required(b.name,'Proveedor',180),nif:text(b.nif,30),phone:text(b.phone,30),email:email(b.email),address:text(b.address,500),contact:text(b.contact,150),notes:text(b.notes,3000)};
  if(table==='materials'){await reference('suppliers',b.supplierId,old?.supplier_id===b.supplierId);return {name:required(b.name,'Material',180),sku:text(b.sku,80),brand:text(b.brand,100),unit:required(b.unit,'Unidad',30),price_cents:cents(b.priceCents),supplier_id:b.supplierId||null,notes:text(b.notes,3000)}}
  if(table==='expenses'){
- const material=await reference('materials',b.materialId,old?.material_id===b.materialId),supplier=await reference('suppliers',b.supplierId,old?.supplier_id===b.supplierId);await reference('orders',b.orderId,true);const sums=totals(b.quantity,b.priceCents,b.taxCents);const status=b.paymentStatus;if(!['paid','unpaid'].includes(status))throw new InputError('Selecciona el estado de pago.');const reason=old?required(b.correctionReason,'Motivo de la corrección',1000):'';
+ const material=await reference('materials',b.materialId,old?.material_id===b.materialId),supplier=await reference('suppliers',b.supplierId,old?.supplier_id===b.supplierId);await reference('orders',b.orderId,true);const sums=expenseTotals(b.quantity,b.priceCents,b.taxCents);const status=b.paymentStatus;if(!['paid','unpaid'].includes(status))throw new InputError('Selecciona el estado de pago.');const reason=old?required(b.correctionReason,'Motivo de la corrección',1000):'';
  return {date:date(b.date),category:required(b.category,'Categoría',100),description:required(b.description,'Descripción',1000),material_id:b.materialId||null,supplier_id:b.supplierId||null,order_id:b.orderId||null,material_snapshot:material?.name||text(b.description,1000),supplier_snapshot:supplier?.name||'',quantity:sums.quantity,unit:required(b.unit,'Unidad',30),price_cents:sums.priceCents,net_cents:sums.netCents,tax_cents:sums.taxCents,total_cents:sums.totalCents,invoice_number:text(b.invoiceNumber,100),payment_status:status,paid_date:status==='paid'?date(b.paidDate):'',correction_reason:reason};}
  throw new InputError('Tipo de registro desconocido.')
 }

@@ -4,6 +4,8 @@ const schema="CREATE TABLE IF NOT EXISTS `shop_customers` (\n\t`id` text PRIMARY
 let ready:Promise<unknown>|undefined;
 export function ensureShop(){return ready??=(async()=>{
  await database().batch(schema.split(';').filter(s=>s.replace(/--[^\n]*/g,'').trim()).map(s=>database().prepare(s)));
+ const expenseColumns=await database().prepare('PRAGMA table_info(shop_expenses)').all();
+ for(const [name,definition] of [['payment_status',"TEXT NOT NULL DEFAULT 'paid'"],['paid_date',"TEXT NOT NULL DEFAULT ''"]]){if(!expenseColumns.results.some((c:any)=>c.name===name)){try{await database().prepare(`ALTER TABLE shop_expenses ADD COLUMN ${name} ${definition}`).run();}catch(error){if(!String(error).includes('duplicate column'))throw error;}}}
  const columns=await database().prepare('PRAGMA table_info(shop_purchase_orders)').all();
  if(!columns.results.some((c:any)=>c.name==='supplier_id')){
   try{await database().prepare('ALTER TABLE shop_purchase_orders ADD COLUMN supplier_id TEXT REFERENCES suppliers(id)').run();}catch(error){if(!String(error).includes('duplicate column'))throw error;}

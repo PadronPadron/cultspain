@@ -42,3 +42,13 @@ test('catalogue references match brand and exact variant size, without borrowing
  const module=stripTypeScriptTypes(readFileSync(new URL('../lib/shop-photos.ts',import.meta.url),'utf8').replaceAll('export ','')),{catalogueCode}=new Function(module+';return {catalogueCode};')();
  assert.equal(catalogueCode('CHAMPU CABELLO 1.0','DR JACKSON','100ml'),'DRJ003');assert.equal(catalogueCode('CHAMPU CABELLO 1.0','DR JACKSON','200ml'),'DRJ006');assert.equal(catalogueCode('CHAMPU CABELLO 1.0','DR JACKSON','800ML'),'DRJ026');assert.equal(catalogueCode('SPRAY TEXTURIZANTE SAL MAR 1.6','DR JACKSON','100ml'),'');assert.equal(catalogueCode('SILK OIL SHAMPOO','ALTER EGO','950ml'),'');
 });
+
+test('supplier invoices remain unpaid until an explicit manual payment and do not create stock or income',async()=>{
+ const f=fixture(),body={date:'2026-11-16',category:'Compras',description:'Supplier invoice',amountCents:12100,paymentMethod:'other',documentNumber:'DEMO-INVOICE',notes:'Base 100.00; IVA 21.00'};
+ const request=(method,path,data)=>new Request('https://example.com/api/admin/shop/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const saved=await(await f.shopAPI(request('POST','expenses',body))).json();let row=await f.one('SELECT * FROM shop_expenses WHERE id=?',[saved.id]);assert.equal(row.payment_status,'unpaid');assert.equal(row.paid_date,'');assert.equal((await f.all('SELECT * FROM shop_incomes')).length,0);assert.equal((await f.all('SELECT * FROM shop_stock_movements')).length,0);
+ await f.shopAPI(request('PUT','expenses/'+saved.id,{...body,revision:row.revision,reason:'Payment verified',paymentStatus:'paid',paidDate:'2026-12-01'}));row=await f.one('SELECT * FROM shop_expenses WHERE id=?',[saved.id]);assert.equal(row.payment_status,'paid');assert.equal(row.paid_date,'2026-12-01');f.db.close();
+});
+test('invoice cost correction preserves the confirmed count and records a zero-unit movement',async()=>{
+ const f=fixture(),p=await f.putProduct(undefined,{...product,stock:1},'owner');let row=await f.one('SELECT * FROM shop_products WHERE id=?',[p.id]);await f.changeStock(p.id,{kind:'adjustment',quantity:1,date:'2026-12-01',costCents:496,invoiceNumber:'DEMO-INVOICE',reason:'Discounted invoice unit cost',revision:row.revision},'owner');row=await f.one('SELECT * FROM shop_products WHERE id=?',[p.id]);assert.equal(row.stock,1);assert.equal(row.cost_cents,496);assert.equal((await f.all("SELECT * FROM shop_stock_movements WHERE kind='adjustment'"))[0].delta,0);f.db.close();
+});
