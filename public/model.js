@@ -251,6 +251,13 @@ export function slots(s,date,service,clock=new Date(),leadMinutes=60){
  }
  return out;
 }
+// Owner appointments use any date and minute, independently of public opening hours.
+export function adminTimeAvailable(s,date,at,duration,original){
+ if(!validBookingDuration(duration)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(at))return false;
+ if(!Number.isFinite(bookingEnd(date,at,duration).getTime()))return false;
+ const busy=busyRanges([...s.bookings.filter(b=>!original||b.id!==original.id),...(s.busy||[])]);
+ return isFree(busy,calendarMinute(date,at),duration);
+}
 export function adminSlots(s,date,duration,original,clock=new Date()){
  if(!validBookingDuration(duration)||!date)return [];
  const current=calendarClock(clock),starts=new Set();

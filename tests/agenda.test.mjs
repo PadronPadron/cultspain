@@ -1,3 +1,4 @@
+import {bookingCalendar} from '../public/admin-calendar.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -23,7 +24,7 @@ test('owner agenda creates, reuses client, edits service, rejects overlaps and s
  const body={firstName:'Prueba',lastName:'Agenda',phone:'+34000000000',service:service.id,duration:60,date,time,status:'confirmed'};
  const b=await f.createAppointment(body,'owner');let row=await f.one('SELECT * FROM bookings WHERE id=?',[b.id]);assert.equal(row.status,'confirmed');assert.equal(row.price_confirmed,0);
  await assert.rejects(()=>f.createAppointment(body,'owner'),e=>e.status===409);assert.equal((await f.all('SELECT * FROM clients')).length,1);
- await assert.rejects(()=>f.createAppointment({...body,time:'23:59'},'owner'),e=>e.status===409);
+ await assert.rejects(()=>f.createAppointment({...body,time:'24:00'},'owner'),e=>e.status===409);
  await assert.rejects(()=>f.createAppointment({...body,duration:0},'owner'));await assert.rejects(()=>f.createAppointment({...body,status:'completed'},'owner'));
  const edit={action:'reschedule',date,time,duration:45,service:model.bookingServices[1].id,expectedDate:date,expectedTime:time,expectedDuration:60,expectedService:service.id,expectedStatus:'confirmed'};
  await f.changeBooking(b.id,edit,'owner',false);row=await f.one('SELECT * FROM bookings WHERE id=?',[b.id]);assert.equal(row.service,edit.service);assert.equal(row.duration,45);
@@ -48,4 +49,34 @@ test('server owner creation, confirmation and rescheduling all reject imported o
  await assert.rejects(f.changeBooking(booking.id,{action:'confirm'},'owner',false),e=>e.status===409);
  await assert.rejects(f.changeBooking(booking.id,{action:'reschedule',date,time,expectedDate:date,expectedTime:time},'owner',false),e=>e.status===409);
  await f.changeBooking(booking.id,{action:'cancel'},'owner',false);f.db.close();
+});
+
+test('owner books without personal data, at any minute or date, and can reuse a selected client',async()=>{
+ const f=fixture(),service=model.bookingServices[0];
+ const date=model.addDays(model.today(),180),body={service:service.id,date,time:'23:59',duration:1,status:'confirmed'};
+ const a=await f.createAppointment(body,'owner');
+ const row=await f.one('SELECT * FROM bookings WHERE id=?',[a.id]);
+ let clients=await f.all('SELECT * FROM clients');assert.equal(clients.length,1);assert.equal(clients[0].first_name,'');assert.equal(clients[0].phone,'');assert.equal(clients[0].email,'');
+ const b=await f.createAppointment({...body,date:model.addDays(date,1)},'owner');
+ assert.notEqual((await f.one('SELECT * FROM bookings WHERE id=?',[b.id])).client_id,row.client_id);
+ const c=await f.createAppointment({...body,date:model.addDays(date,2),email:'solo@example.com'},'owner');
+ assert.equal((await f.one('SELECT c.email FROM clients c JOIN bookings b ON b.client_id=c.id WHERE b.id=?',[c.id])).email,'solo@example.com');
+ await f.createAppointment({...body,date:model.addDays(date,3),clientId:row.client_id},'owner');
+ assert.equal((await f.all('SELECT * FROM clients')).length,3);
+ await assert.rejects(f.createAppointment({...body,date:model.addDays(date,4),email:'invalid'},'owner'));
+ await assert.rejects(f.createAppointment({...body,date:model.addDays(date,4),clientId:'missing'},'owner'));
+ await f.changeBooking(a.id,{action:'reschedule',date:model.addDays(model.today(),-20),time:'06:07',duration:2000,expectedDate:date,expectedTime:'23:59'},'owner',false);
+ const moved=await f.one('SELECT * FROM bookings WHERE id=?',[a.id]);assert.equal(moved.time,'06:07');assert.equal(moved.duration,2000);
+ await assert.rejects(f.createAppointment({...body,date:moved.date,time:'07:01'},'owner'),e=>e.status===409);
+ f.db.close();
+});
+
+test('calendar exposes the selected-day create action and only active salon bookings can be dragged',()=>{
+ const row={id:'active',date:'2026-12-09',time:'09:00',duration:60,status:'confirmed',name:'Test',service:model.bookingServices[0].id};
+ const html=bookingCalendar([row,{...row,id:'cancelled',status:'cancelled'},{...row,id:'icloud',external:true,status:'blocked'}],'2026-12-09','2026-12-01',x=>x);
+ assert(html.includes('data-create-booking="2026-12-09"'));
+ assert(html.includes('data-agenda-drop-date="2026-12-10"'));
+ assert.match(html,/data-manage-booking="active"\s+draggable="true"/);
+ assert.doesNotMatch(html,/data-manage-booking="cancelled"\s+draggable="true"/);
+ assert(!html.includes('data-manage-booking="icloud"'));
 });

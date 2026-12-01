@@ -28,9 +28,10 @@ function bookingCard(booking, serviceLabel, layout, displayDate) {
   const when = date===displayDate ? `<time datetime="${esc(`${date}T${time}`)}">${esc(time)}</time>` : '<span class="agenda-continuation">Continúa</span>';
   return `<button type="button" class="agenda-booking agenda-${status}"
     id="agenda-${layout}-${displayDate}-${esc(id)}" data-manage-booking="${esc(id)}"
+    ${layout==='month'&&['pending','confirmed'].includes(status)?'draggable="true"':''}
     title="${esc(`${time} · ${name} · ${serviceLabel(service)}`)}">
     ${when}
-    <strong>${esc(name)}</strong>
+    <strong>${esc(name||'Sin nombre')}</strong>
     <span class="agenda-service">${esc(serviceLabel(service))}</span>
     <span class="agenda-status">${statusMark(status)}${statusLabels[status]}</span>
   </button>`;
@@ -64,8 +65,8 @@ export function bookingCalendar(rows, selectedDate, today, serviceLabel) {
     const isToday = date === today;
     const counts = Object.keys(statusLabels).map(status => ({ status, count: dayRows.filter(row => row.status === status).length })).filter(item => item.count);
     const summary = counts.map(({ status, count }) => `${statusLabels[status]}: ${count}`).join(', ') || 'Sin citas';
-    return `<div class="agenda-cell${isToday ? ' agenda-today' : ''}">
-      <div class="agenda-cell-heading"><time datetime="${date}">${day}</time></div>
+    return `<div data-agenda-drop-date="${date}" class="agenda-cell${isToday ? ' agenda-today' : ''}${date === selectedDate ? ' agenda-selected' : ''}">
+      <div class="agenda-cell-heading"><button type="button" data-agenda-date="${date}" aria-label="${dayFormat.format(dateAtNoon(date))}" aria-pressed="${date === selectedDate}">${day}</button>${date===selectedDate?`<button type="button" class="agenda-add-day" data-create-booking="${date}" aria-label="Nueva cita el ${dayFormat.format(dateAtNoon(date))}">+ Cita</button>`:''}</div>
       <div class="agenda-cell-bookings">${dayRows.map(row => bookingCard(row, serviceLabel, 'month', date)).join('')}</div>
       <button type="button" class="agenda-date" id="agenda-date-${date}" data-agenda-date="${date}"
         aria-label="${dayFormat.format(dateAtNoon(date))}. ${summary}" aria-pressed="${date === selectedDate}"
@@ -88,7 +89,7 @@ export function bookingCalendar(rows, selectedDate, today, serviceLabel) {
     ${cells.join('')}
   </div>
   <section class="agenda-daily" aria-labelledby="agenda-day-heading">
-    <h3 id="agenda-day-heading" aria-live="polite">${dayFormat.format(dateAtNoon(selectedDate))}</h3>
+    <div class="agenda-day-header"><h3 id="agenda-day-heading" aria-live="polite">${dayFormat.format(dateAtNoon(selectedDate))}</h3><button type="button" class="compact-button" data-create-booking="${selectedDate}">+ Nueva cita</button></div>
     <div class="agenda-daily-list">${dailyRows.map(row => bookingCard(row, serviceLabel, 'day', selectedDate)).join('') || '<p>No hay citas para este día.</p>'}</div>
   </section>`;
 }
