@@ -4,6 +4,7 @@ export const serviceGroups=[
  {id:'styling',name:'Peinados',description:'Lavado y peinado según la longitud del cabello.'},
  {id:'color',name:'Color',description:'Coloración, mechas y matiz con peinado.'},
  {id:'techniques',name:'Técnicas',description:'Técnicas de coloración y acabado.'},
+ {id:'brows',name:'Brow Bar',description:'Diseño, color y laminado de cejas.'},
  {id:'extras',name:'Tratamientos',description:'Complementos para añadir a tu cita en el salón.'}
 ];
 // Working booking durations. Consultations reserve the assessment, not the full treatment.
@@ -211,6 +212,7 @@ export const bookingServices=[
 ];
 export const catalogueServices=[
  ...bookingServices,
+ ...['Depilación de cejas','Diseño de cejas','Diseño + Tinte','Tinte con henna','Laminado de cejas','Laminado + Tinte'].map(name=>({group:'brows',name,description:''})),
  ...['Mascarilla','Nirvel Lam','Alter Ego 1/2/3 (calor)'].map(name=>({group:'extras',name,description:''}))
 ];
 const currentIDs=new Set(bookingServices.map(s=>s.id));

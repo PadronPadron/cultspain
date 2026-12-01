@@ -77,7 +77,8 @@ test('calendar exposes the selected-day create action and only active salon book
  assert(html.includes('data-create-booking="2026-12-09"'));
  assert(html.includes('data-agenda-drop-date="2026-12-10"'));
  assert.match(html,/data-manage-booking="active"\s+draggable="true"/);
- assert.doesNotMatch(html,/data-manage-booking="cancelled"\s+draggable="true"/);
+ assert(!html.includes('data-manage-booking="cancelled"'));
+ assert(!html.includes('Cancelada'));
  assert(!html.includes('data-manage-booking="icloud"'));
 });
 
@@ -94,4 +95,13 @@ test('admin restores its last section and calendar while explicit links and the 
  assert.doesNotThrow(()=>saveAdminNavigation('admin',{view:'bookings'},blocked));
  assert.equal(readAdminNavigation('admin',views,'#bookings',today,blocked).view,'bookings');
  values.set('admin','bad json');assert.equal(readAdminNavigation('admin',views,'',today,storage).view,'overview');
+});
+
+test('cancelled appointments disappear from both month and daily calendar, including multi-day continuations',()=>{
+ const row={id:'cancelled-test',date:'2026-12-09',time:'09:00',duration:2000,status:'cancelled',name:'Cancelled only',service:model.bookingServices[0].id};
+ for(const day of ['2026-12-09','2026-12-10']){
+  const html=bookingCalendar([row],day,'2026-12-01',x=>x);
+  assert(!html.includes('Cancelled only'));assert(!html.includes('data-manage-booking="cancelled-test"'));assert(html.includes('No hay citas para este día.'));
+ }
+ assert.equal(row.status,'cancelled');
 });

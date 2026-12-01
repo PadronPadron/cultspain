@@ -9,7 +9,6 @@ const statusLabels = {
   pending: 'Pendiente',
   confirmed: 'Confirmada',
   completed: 'Completada',
-  cancelled: 'Cancelada',
 };
 
 export function shiftBookingMonth(date, offset) {
@@ -45,11 +44,11 @@ export function bookingCalendar(rows, selectedDate, today, serviceLabel) {
   const cellCount = Math.ceil((offset + monthDays) / 7) * 7;
   const byDay = new Map();
   for (const booking of rows) {
-    if (booking.date >= next) continue;
+    if (booking.status === 'cancelled' || booking.date >= next) continue;
     const end = bookingEnd(booking.date, booking.time, booking.duration).getTime()/60000;
-    if (booking.date < first && (booking.status === 'cancelled' || end <= calendarMinute(first))) continue;
+    if (booking.date < first && end <= calendarMinute(first)) continue;
     let date = booking.date < first ? first : booking.date;
-    while (date < next && (date === booking.date || booking.status !== 'cancelled' && calendarMinute(date) < end)) {
+    while (date < next && (date === booking.date || calendarMinute(date) < end)) {
       if (!byDay.has(date)) byDay.set(date, []);
       byDay.get(date).push(booking);
       date = addDays(date, 1);
