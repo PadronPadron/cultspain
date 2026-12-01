@@ -80,3 +80,18 @@ test('calendar exposes the selected-day create action and only active salon book
  assert.doesNotMatch(html,/data-manage-booking="cancelled"\s+draggable="true"/);
  assert(!html.includes('data-manage-booking="icloud"'));
 });
+
+test('admin restores its last section and calendar while explicit links and the agenda app keep their own navigation',async()=>{
+ const {readAdminNavigation,saveAdminNavigation}=await import('../public/admin-navigation.js');
+ const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)},today='2026-12-01',views=['overview','bookings','finance'];
+ saveAdminNavigation('admin',{view:'bookings',agendaDate:'2027-02-09',agendaMode:'list'},storage);
+ assert.deepEqual(readAdminNavigation('admin',views,'',today,storage),{view:'bookings',agendaDate:'2027-02-09',agendaMode:'list'});
+ assert.equal(readAdminNavigation('admin',views,'#finance',today,storage).view,'finance');
+ assert.deepEqual(readAdminNavigation('agenda',['bookings','schedule'],'',today,storage),{view:'bookings',agendaDate:today,agendaMode:'calendar'});
+ saveAdminNavigation('admin',{view:'finance',agendaDate:'2027-02-30',agendaMode:'invalid'},storage);
+ assert.deepEqual(readAdminNavigation('admin',views,'#invalid',today,storage),{view:'finance',agendaDate:today,agendaMode:'calendar'});
+ const blocked={getItem(){throw Error('Storage unavailable')},setItem(){throw Error('Storage unavailable')}};
+ assert.doesNotThrow(()=>saveAdminNavigation('admin',{view:'bookings'},blocked));
+ assert.equal(readAdminNavigation('admin',views,'#bookings',today,blocked).view,'bookings');
+ values.set('admin','bad json');assert.equal(readAdminNavigation('admin',views,'',today,storage).view,'overview');
+});
