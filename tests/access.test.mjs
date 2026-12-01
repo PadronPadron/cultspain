@@ -4,3 +4,18 @@ const encode=v=>Buffer.from(typeof v==='string'?v:JSON.stringify(v)).toString('b
 test('accepts only signed owner tokens for the configured issuer and audience',async()=>{assert.equal((await verifyAccessJWT(await token(),config,async()=>[jwk])).id,'test-owner');for(const change of [{aud:['other']},{email:'other@example.invalid'},{exp:1},{iss:'https://evil.invalid'}])await assert.rejects(()=>token(change).then(t=>verifyAccessJWT(t,config,async()=>[jwk])));await assert.rejects(()=>verifyAccessJWT('',config,async()=>[jwk]));await assert.rejects(()=>verifyAccessJWT('x.y.z',{...config,teamDomain:'evil.invalid'},async()=>[jwk]));const t=await token();await assert.rejects(()=>verifyAccessJWT(t.slice(0,-10)+'abcdefghij',config,async()=>[jwk]))});
 
 test('Beauty LAB and CULT tokens cannot grant access to the other administration',async()=>{const beauty={...config,audience:'beauty-admin',adminEmail:'beauty@example.invalid'},beautyToken=await token({aud:[beauty.audience],email:beauty.adminEmail});assert.equal((await verifyAccessJWT(beautyToken,beauty,async()=>[jwk])).email,beauty.adminEmail);await assert.rejects(()=>verifyAccessJWT(beautyToken,config,async()=>[jwk]));await assert.rejects(async()=>verifyAccessJWT(await token(),beauty,async()=>[jwk]));await assert.rejects(()=>verifyAccessJWT(beautyToken,{...beauty,audience:''},async()=>[jwk]))});
+
+
+test('each configured administrator needs a valid signed token for the salon audience',async()=>{
+ const additional='second@example.invalid';
+ const multiple={...config,adminEmail:` ${config.adminEmail}, ${additional.toUpperCase()}, `};
+ for(const email of [config.adminEmail,additional]){
+  assert.equal((await verifyAccessJWT(await token({email}),multiple,async()=>[jwk])).email,email);
+ }
+ for(const email of ['other@example.invalid','example.invalid','second@example.invalid.evil','']){
+  await assert.rejects(()=>token({email}).then(t=>verifyAccessJWT(t,multiple,async()=>[jwk])));
+ }
+ await assert.rejects(()=>token({email:additional,aud:['beauty-admin']}).then(t=>verifyAccessJWT(t,multiple,async()=>[jwk])));
+ await assert.rejects(()=>token({email:additional,exp:1}).then(t=>verifyAccessJWT(t,multiple,async()=>[jwk])));
+ await assert.rejects(()=>token().then(t=>verifyAccessJWT(t,{...config,adminEmail:' , '},async()=>[jwk])));
+});
