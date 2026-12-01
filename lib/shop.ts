@@ -1,10 +1,11 @@
+import {catalogueCopy} from './shop-copy';
 import {cataloguePhoto,catalogueCode} from './shop-photos';
 import {env} from 'cloudflare:workers';
 import {InputError,text,required,cents,date,email,sniffFile} from './accounting';
 import {admin,sameOrigin,database,all,one,stmt,camel,id,now,auditStmt,guardedBatch,revisionBatch} from './store';
 import {ensureShop} from './shop-schema';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-const categories=['champu','acondicionador','mascarilla','aceite','tratamiento','otros'];
+const categories=['champu','acondicionador','mascarilla','aceite','tratamiento','styling','barba','otros'];
 const orderStatuses=['requested','contacted','preparing','ready','shipped','completed','cancelled'];
 function integer(value:any,label:string,nullable=false){if(nullable&&(value===null||value===''))return null;if(!Number.isSafeInteger(value)||value<0||value>1000000)throw new InputError(`Revisa ${label}.`);return value;}
 const imageURL=(image:any,privateImage=false)=>`/api/${privateImage?'admin/':''}shop/images/${image.id}`;
@@ -12,9 +13,10 @@ async function products(privateData=false){
  const rows=await all(`SELECT * FROM shop_products ${privateData?'':"WHERE archived=0 AND published=1"} ORDER BY name`),images=await all('SELECT id,product_id FROM shop_images WHERE archived=0 ORDER BY created_at,id');
  return rows.map(p=>{
   const photos=images.filter(i=>i.product_id===p.id).map(i=>({id:i.id,url:imageURL(i,privateData)}));
-  const fallback=cataloguePhoto(p.name,p.brand);if(!photos.length&&fallback)photos.push({id:'',url:fallback});
-  if(privateData)return {...camel(p),sku:p.sku||catalogueCode(p.name,p.brand),photos};
-  return {id:p.id,name:p.name,brand:p.brand,category:p.category,size:p.size,description:p.description,priceCents:p.price_cents,availability:p.stock===0?'out':'consult',photos};
+  const copy=catalogueCopy(p.name,p.brand),category=p.category==='otros'&&copy?copy.category:p.category,description=p.description||copy?.description||'';
+  const fallback=cataloguePhoto(p.name,p.brand,p.size);if(!photos.length&&fallback)photos.push({id:'',url:fallback});
+  if(privateData)return {...camel(p),category,description,sku:p.sku||catalogueCode(p.name,p.brand,p.size),photos};
+  return {id:p.id,name:copy&&p.name===p.name.toUpperCase()?copy.name:p.name,brand:p.brand,category,size:p.size,description,priceCents:p.price_cents,availability:p.stock===0?'out':'consult',photos};
  });
 }
 async function orders(){
@@ -55,10 +57,10 @@ export async function importMaterials(ids:any,actor:string){
  for(const m of materials){
   if(await one('SELECT id FROM shop_products WHERE source_material_id=?',[m.id]))throw new InputError('Este material ya se ha trasladado.',409);
   const productId=id(),stamp=now(),name=m.name.replace(/^B\s*&\s*K\s*/i,'').trim();
-  const category=/SHAMPOO/i.test(name)?'champu':/CONDITIONER/i.test(name)?'acondicionador':/MASK/i.test(name)?'mascarilla':/OIL/i.test(name)?'aceite':'otros';
+  const category=catalogueCopy(name,m.brand)?.category||(/SHAMPOO|CHAMP[UÚ]/i.test(name)?'champu':/CONDITIONER/i.test(name)?'acondicionador':/MASK/i.test(name)?'mascarilla':/OIL/i.test(name)?'aceite':'otros');
   conditions.push('EXISTS(SELECT 1 FROM materials WHERE id=? AND revision=? AND archived=0)');args.push(m.id,m.revision);
   // Existing material prices are purchase costs; retail prices and stock remain unconfirmed.
-  commands.push(stmt('INSERT INTO shop_products(id,created_at,updated_at,name,brand,category,size,sku,cost_cents,supplier_id,source_material_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[productId,stamp,stamp,name,m.brand,category,m.sku,catalogueCode(name,m.brand),m.price_cents,m.supplier_id,m.id]),stmt('UPDATE materials SET archived=1,revision=revision+1,updated_at=? WHERE id=?',[stamp,m.id]),auditStmt(actor,'materials',m.id,'move_to_shop',m,{productId}),auditStmt(actor,'shop_products',productId,'import_material',null,{materialId:m.id,costCents:m.price_cents}));
+  commands.push(stmt('INSERT INTO shop_products(id,created_at,updated_at,name,brand,category,size,sku,cost_cents,supplier_id,source_material_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[productId,stamp,stamp,name,m.brand,category,m.sku,catalogueCode(name,m.brand,m.sku),m.price_cents,m.supplier_id,m.id]),stmt('UPDATE materials SET archived=1,revision=revision+1,updated_at=? WHERE id=?',[stamp,m.id]),auditStmt(actor,'materials',m.id,'move_to_shop',m,{productId}),auditStmt(actor,'shop_products',productId,'import_material',null,{materialId:m.id,costCents:m.price_cents}));
  }
  await guardedBatch(conditions.join(' AND '),args,commands);return {count:materials.length};
 }
@@ -159,7 +161,7 @@ export async function putPurchaseOrder(key:string|undefined,b:any,actor:string){
  const old=key?await one('SELECT * FROM shop_purchase_orders WHERE id=?',[key]):null;if(key&&!old)throw new InputError('Pedido no encontrado.',404);if(old&&b.revision!==old.revision)throw new InputError('El pedido ha cambiado. Actualiza la página.',409);
  if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>100)throw new InputError('Añade entre 1 y 100 productos.');if(!['draft','prepared','ordered','cancelled'].includes(b.status))throw new InputError('Selecciona un estado.');
  const supplierRow=await one('SELECT * FROM suppliers WHERE id=? AND archived=0',[required(b.supplierId,'Proveedor',80)]);if(!supplierRow)throw new InputError('Selecciona un proveedor activo.');
- const lines:any[]=[],seen=new Set();for(const item of b.lines){const product=await one('SELECT * FROM shop_products WHERE id=? AND archived=0',[required(item.productId,'Producto',80)]);if(!product)throw new InputError('Producto no encontrado.');if(product.supplier_id!==supplierRow.id)throw new InputError('Este producto pertenece a otro proveedor. Revisa la selección.');if(seen.has(product.id))throw new InputError('Agrupa las unidades de un mismo producto.');seen.add(product.id);const quantity=integer(item.quantity,'las unidades');if(!quantity)throw new InputError('Al menos una unidad por producto.');lines.push({id:id(),productId:product.id,name:product.name,sku:product.sku||catalogueCode(product.name,product.brand),size:product.size,quantity});}
+ const lines:any[]=[],seen=new Set();for(const item of b.lines){const product=await one('SELECT * FROM shop_products WHERE id=? AND archived=0',[required(item.productId,'Producto',80)]);if(!product)throw new InputError('Producto no encontrado.');if(product.supplier_id!==supplierRow.id)throw new InputError('Este producto pertenece a otro proveedor. Revisa la selección.');if(seen.has(product.id))throw new InputError('Agrupa las unidades de un mismo producto.');seen.add(product.id);const quantity=integer(item.quantity,'las unidades');if(!quantity)throw new InputError('Al menos una unidad por producto.');lines.push({id:id(),productId:product.id,name:product.name,sku:product.sku||catalogueCode(product.name,product.brand,product.size),size:product.size,quantity});}
  const recordId=key||id(),stamp=now(),day=date(b.date),supplier=supplierRow.name,notes=text(b.notes,2000),commands:D1PreparedStatement[]=[];
  if(old)commands.push(stmt('UPDATE shop_purchase_orders SET date=?,supplier_name=?,supplier_id=?,status=?,notes=?,revision=revision+1,updated_at=? WHERE id=?',[day,supplier,supplierRow.id,b.status,notes,stamp,recordId]),stmt('DELETE FROM shop_purchase_lines WHERE order_id=?',[recordId]));
  else commands.push(stmt('INSERT INTO shop_purchase_orders(id,created_at,updated_at,reference,date,supplier_name,supplier_id,status,notes) VALUES(?,?,?,?,?,?,?,?,?)',[recordId,stamp,stamp,'PC-'+day.replaceAll('-','')+'-'+recordId.slice(0,8).toUpperCase(),day,supplier,supplierRow.id,b.status,notes]));

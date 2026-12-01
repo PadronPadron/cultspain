@@ -16,3 +16,14 @@ Packshots retrieved from the official ALTER EGO Italy product catalogue on 2026-
 - [CureEgo Nourish Conditioner 200 mL — Novyco](https://novyco.com/en/products/revitalisant-chromego-nourish) — /assets/products/nourish-conditioner.png
 
 - [ChromEgo Silver Maintain Conditioner 300 mL — Primavera](https://e.primavera-and.cz/kondicionery33/chromego-silver-maintain-conditioner-66374.html) — /assets/products/silver-conditioner.jpg
+
+## Dr Jackson catalogue completion · 2026-12-01
+
+- [Elixir 5.0, manufacturer](https://drjacksonbarber.com/producto/elixir-5-0-aceite-para-barba/) — dr-beard-oil.jpg, 30 mL.
+- [Antidot 1.2, manufacturer](https://drjacksonbarber.com/producto/antidot-1-2-cera-alta-fijacion/) — dr-pomade-strong.jpg, 100 mL.
+- [Antidot 1.0, manufacturer](https://drjacksonbarber.com/producto/antidot-1-0-pomada-clasica/) — dr-pomade-medium.jpg, 100 mL.
+- [Potion 1.0, manufacturer](https://drjacksonbarber.com/producto/potion-1-0/) — dr-shampoo-100.jpg and dr-shampoo-200.jpg, matched by visible labels.
+
+Variant references DRJ003 (100 mL), DRJ006 (200 mL), DRJ011, DRJ012 and DRJ017 cross-checked in [Mathiss Ibiza's own catalogue](https://mathissibiza.com/brand/200-dr-jackson). Legacy DRJ026 (800 mL) cross-checked in [Trio Moderna's catalogue](https://moderna.lv/products/dr-jackson-potion-1-0-tonizejoss-sampuns-matiem-un-kermenim). The manufacturer lists 800 mL as a Potion 1.0 format.
+
+Antidot 1.6 was entered as 100 mL, while the available manufacturer's product sheet lists 150 mL. Its variant reference must remain pending until the actual bottle is checked. Do not silently substitute a 150 mL code or price for that record. No supplier/source links are rendered in the shop or admin UI.
