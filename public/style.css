@@ -42,3 +42,5 @@
  .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(5){width:11%}
  .admin-body .finance-record-table[data-record-type=incomes] th:nth-child(6){width:16%}
 }
+
+.visit-history{margin-top:28px}.visit-card{border:1px solid #444;padding:18px;margin:16px 0;border-radius:6px}.visit-card header small{display:block;margin-top:6px;color:#aaa}.visit-card h4{margin:16px 0 6px;font-size:13px}.visit-notes{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.visit-card ul{padding-left:20px;line-height:1.7}.visit-material-line{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid #444;border-radius:6px;padding:14px;margin:12px 0}.visit-material-line label:first-child{grid-column:1/-1}@media(max-width:700px){.visit-material-line{grid-template-columns:minmax(0,1fr)}.visit-material-line label{min-width:0}.visit-card{padding:14px}}
