@@ -14,3 +14,5 @@ declare namespace Cloudflare { interface Env { WHATSAPP_API_URL?:string; WHATSAP
 declare namespace Cloudflare { interface Env { BEAUTY_DB?: D1Database; BEAUTY_ACCESS_AUD?: string; BEAUTY_ADMIN_EMAIL?: string; } }
 
 declare namespace Cloudflare { interface Env { STRIPE_PUBLICABLE?:string; STRIPE_SECRETA?:string; STRIPE_WEBHOOK_SECRET?:string; } }
+
+declare namespace Cloudflare { interface Env { STRIPE_CHECKOUT_PRICE_ID?:string; } }

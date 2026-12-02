@@ -1,0 +1,17 @@
+const status=document.querySelector('#checkout-status'),error=document.querySelector('#checkout-error');
+const appearance={theme:'stripe',inputs:'spaced',labels:'auto',variables:{borderRadius:'4px',colorBackground:'#ffffff',colorDanger:'#df1b41',colorPrimary:'#0570de',colorSuccess:'#00c853',colorText:'#30313d',fontFamily:'default',fontSizeBase:'16px',spacingUnit:'4px'}};
+async function json(response){const body=await response.json();if(!response.ok)throw Error(body.error||'El pago no está disponible en este momento.');return body;}
+async function start(){
+ try{
+  const config=await fetch('/api/admin/checkout-config',{cache:'no-store'}).then(json);
+  if(!config.configured)throw Error('El pago online todavía no está disponible. Puedes consultar tu pedido con el salón.');
+  if(typeof window.Stripe!=='function')throw Error('No se pudo cargar el formulario de pago. Vuelve a intentarlo.');
+  const stripe=window.Stripe(config.publishableKey);
+  const clientSecret=fetch('/api/admin/create-checkout-session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(json).then(body=>body.client_secret);
+  const checkout=stripe.initCheckoutFormSdk({clientSecret,appearance});
+  const form=checkout.createForm({layout:'expanded'});form.mount('#checkout-form');
+  const result=await checkout.loadActions();if(result.type!=='success')throw Error('No se pudo preparar el formulario de pago.');
+  status.textContent='';form.on('confirm',async event=>{error.textContent='';try{await result.actions.confirm({formConfirmEvent:event});}catch{error.textContent='No se pudo confirmar el pago. Revisa el formulario antes de volver a intentarlo.';}});
+ }catch(err){status.textContent='';error.textContent=err.message;}
+}
+start();
