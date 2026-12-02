@@ -27,3 +27,13 @@
 @media(max-width:700px){.shop-table-stock{min-width:0;table-layout:fixed}.shop-table-stock th,.shop-table-stock td{padding:11px 8px}.shop-table-stock th:first-child{width:57%}.shop-table-stock th:nth-child(3){width:15%}.shop-table-stock th:last-child{width:28%}.shop-table-stock .shop-stock-ref{display:none}.shop-table-stock .shop-mobile-meta{display:block}.shop-table-stock td:first-child{white-space:normal;overflow-wrap:anywhere}.shop-table-stock .compact-button{padding:7px;min-height:36px}.shop-table-stock td:nth-child(3){text-align:center}.shop-admin:has(.shop-table-stock) .table-scroll:has(>.shop-table-stock):before{display:none}}
 .shop-table .shop-row-actions>.compact-button{flex:none;white-space:nowrap}
 .shop-vat{display:block;margin-top:5px;color:#aaa;font-size:11px;font-weight:400}.shop-detail-copy>.shop-vat{margin-top:8px}.shop-card h2{min-height:46px}
+
+/* Persistent basket access and a separate, non-modal order step. */
+.shop-body .shop-header{position:sticky;top:0;z-index:5;background:#101010f5}
+.shop-floating-cart{position:fixed;bottom:24px;right:24px;z-index:7;border:1px solid #ddd;border-radius:40px;padding:16px 24px;background:#f4f3f0;color:#111;font:inherit;box-shadow:0 6px 24px #0006;cursor:pointer}
+.shop-floating-cart span{padding:3px 8px;margin:0 8px;background:#111;color:#fff;border-radius:20px}
+.shop-cart-toast{position:fixed;bottom:90px;right:24px;left:24px;width:fit-content;max-width:calc(100vw - 48px);margin-left:auto;padding:16px 22px;background:#edf5eb;color:#172b18;border-radius:10px;z-index:30;box-shadow:0 6px 24px #0006;font-size:15px}
+.shop-body .shop-drawer{z-index:20;inset:12px 12px 12px auto;width:460px;max-width:calc(100vw - 24px);height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);border:1px solid #555;border-radius:12px;box-shadow:0 10px 45px #0008}
+.shop-checkout-next{width:100%;margin:16px 0}.shop-back{color:#ddd;background:none;border:0;padding:12px 0;min-height:44px;cursor:pointer;font:inherit}
+.shop-body [hidden]{display:none!important}
+@media(max-width:700px){.shop-floating-cart{bottom:16px;right:16px}.shop-cart-toast{bottom:84px;right:16px;left:16px;max-width:calc(100vw - 32px)}.shop-body .shop-drawer{padding:20px}}

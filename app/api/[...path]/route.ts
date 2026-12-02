@@ -27,9 +27,23 @@ const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Con
 const resources=['clients','suppliers','materials','expenses','incomes','orders'];
 async function schedule(){const s=await one("SELECT value FROM settings WHERE key='schedule'");return s?JSON.parse(s.value):{week:initial().week,exceptions:{}}}
 async function bookingData(){return(await all('SELECT b.*,c.first_name,c.last_name,c.phone,c.email FROM bookings b JOIN clients c ON c.id=b.client_id')).map(x=>({...camel(x),name:[x.first_name,x.last_name].filter(Boolean).join(' ')||'Sin nombre',price:x.price_confirmed?x.price_cents/100:null,paid:x.paid_cents/100}))}
-async function schedulingState(){return {...await schedule(),bookings:await bookingData(),busy:await icloudBusy()}}
+async function schedulingState(){const [hours,bookings,busy]=await Promise.all([schedule(),bookingData(),icloudBusy()]);return {...hours,bookings,busy}}
 async function reference(table:string,key:any,allowArchived=false){if(!key)return null;const r=await one(`SELECT * FROM ${table} WHERE id=?`,[required(key,'ID',80)]);if(!r||(!allowArchived&&r.archived))throw new InputError('El registro vinculado no existe o está archivado.');return r}
-async function state(){const result:any={salonServices:await salonServices(true),...await schedulingState(),icloud:await icloudStatus(),version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};for(const table of resources){if(table==='clients'||table!=='orders')result[table]=(await all(`SELECT * FROM ${table} ORDER BY created_at DESC`)).map(camel)}result.orders=(await all('SELECT * FROM orders ORDER BY created_at DESC')).map(camel);const lines=(await all('SELECT * FROM order_lines')).map(camel);for(const o of result.orders)o.lines=lines.filter(x=>x.orderId===o.id);result.documents=(await all('SELECT * FROM documents ORDER BY created_at DESC')).map(x=>{const c=camel(x);delete c.objectKey;return c});result.visits=await visitList();result.stripe=stripeConfiguration();result.telegram=await telegramStatus();result.whatsapp=await whatsappStatus();result.notificationChannel=await setting('notifications_channel')||'telegram';result.expenses=result.expenses.map((x:any)=>({...x,amount:x.paymentStatus==='paid'?x.totalCents/100:0}));return result}
+async function state(){
+ const [services,agenda,icloud,tables,lines,documents,visits,telegram,whatsapp,channel]=await Promise.all([
+  salonServices(true),schedulingState(),icloudStatus(),
+  Promise.all(resources.map(async table=>[table,(await all(`SELECT * FROM ${table} ORDER BY created_at DESC`)).map(camel)])),
+  all('SELECT * FROM order_lines'),all('SELECT * FROM documents ORDER BY created_at DESC'),
+  visitList(),telegramStatus(),whatsappStatus(),setting('notifications_channel')
+ ]);
+ const result:any={...Object.fromEntries(tables),salonServices:services,...agenda,icloud,version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};
+ const byOrder=new Map<string,any[]>();
+ for(const raw of lines){const line=camel(raw);const group=byOrder.get(line.orderId)||[];group.push(line);byOrder.set(line.orderId,group)}
+ for(const order of result.orders)order.lines=byOrder.get(order.id)||[];
+ result.documents=documents.map(x=>{const c=camel(x);delete c.objectKey;return c});
+ result.visits=visits;result.stripe=stripeConfiguration();result.telegram=telegram;result.whatsapp=whatsapp;result.notificationChannel=channel||'telegram';
+ result.expenses=result.expenses.map((x:any)=>({...x,amount:x.paymentStatus==='paid'?x.totalCents/100:0}));return result
+}
 async function dataFor(table:string,b:any,old:any){
  if(table==='clients')return {first_name:text(b.firstName,100),last_name:text(b.lastName,100),phone:text(b.phone,30),email:email(b.email),nif:text(b.nif,30),address:text(b.address,500),notes:text(b.notes,3000)};
  if(table==='suppliers')return {name:required(b.name,'Proveedor',180),nif:text(b.nif,30),phone:text(b.phone,30),email:email(b.email),address:text(b.address,500),contact:text(b.contact,150),notes:text(b.notes,3000)};

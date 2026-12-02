@@ -1,7 +1,8 @@
 import {InputError,required,text,date,quantity} from './accounting';
 import {database,all,one,stmt,camel,id,now,auditStmt,revisionBatch} from './store';
 const schema=`CREATE TABLE IF NOT EXISTS salon_visits(id TEXT PRIMARY KEY,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,archived INTEGER NOT NULL DEFAULT 0,client_id TEXT NOT NULL REFERENCES clients(id),booking_id TEXT UNIQUE REFERENCES bookings(id),date TEXT NOT NULL,service TEXT NOT NULL,stylist TEXT NOT NULL DEFAULT '',formula TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',result TEXT NOT NULL DEFAULT '',recommendations TEXT NOT NULL DEFAULT '',materials_json TEXT NOT NULL DEFAULT '[]')`;
-export async function ensureVisits(){await database().prepare(schema).run();}
+let visitsReady:Promise<unknown>|undefined;
+export async function ensureVisits(){if(!visitsReady)visitsReady=Promise.resolve().then(()=>database().prepare(schema).run()).catch(error=>{visitsReady=undefined;throw error});await visitsReady;}
 export async function visitList(){await ensureVisits();return(await all('SELECT * FROM salon_visits ORDER BY date DESC,created_at DESC')).map(r=>{const c=camel(r);c.materials=JSON.parse(c.materialsJson);delete c.materialsJson;return c});}
 export async function putVisit(key:string|undefined,b:any,actor:string){
  await ensureVisits();const old=key?await one('SELECT * FROM salon_visits WHERE id=?',[key]):null;
