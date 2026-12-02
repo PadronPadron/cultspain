@@ -3,11 +3,14 @@ const appearance={theme:'stripe',inputs:'spaced',labels:'auto',variables:{border
 async function json(response){const body=await response.json();if(!response.ok)throw Error(body.error||'El pago no está disponible en este momento.');return body;}
 async function start(){
  try{
+  if(new URLSearchParams(location.search).has('returned')){status.textContent='Estamos verificando el estado del pago. Contacta con el salón antes de volver a pagar.';return;}
+  let items=[];try{items=JSON.parse(localStorage.getItem('cultspain.shop.cart')||'[]');}catch{}
+  if(!Array.isArray(items)||!items.length)throw Error('Tu cesta está vacía. Añade productos en la tienda antes de continuar.');
   const config=await fetch('/api/admin/checkout-config',{cache:'no-store'}).then(json);
   if(!config.configured)throw Error('El pago online todavía no está disponible. Puedes consultar tu pedido con el salón.');
   if(typeof window.Stripe!=='function')throw Error('No se pudo cargar el formulario de pago. Vuelve a intentarlo.');
   const stripe=window.Stripe(config.publishableKey);
-  const clientSecret=fetch('/api/admin/create-checkout-session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(json).then(body=>body.client_secret);
+  const clientSecret=fetch('/api/admin/create-checkout-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items.map(x=>({id:x.id,quantity:x.quantity})),delivery:'pickup'})}).then(json).then(body=>body.client_secret);
   const checkout=stripe.initCheckoutFormSdk({clientSecret,appearance});
   const form=checkout.createForm({layout:'expanded'});form.mount('#checkout-form');
   const result=await checkout.loadActions();if(result.type!=='success')throw Error('No se pudo preparar el formulario de pago.');
