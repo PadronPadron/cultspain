@@ -7,7 +7,7 @@ function fixture(){
  const node=s=>{if(!nodes.has(s))nodes.set(s,{textContent:'',hidden:false,open:false,focus(){},addEventListener(){},show(){this.open=true},close(){this.open=false}});return nodes.get(s)};
  const form=node('#shop-order-form');form.elements=Object.fromEntries(['firstName','lastName','phone','email','delivery','address','postalCode','city','notes'].map(k=>[k,{value:k==='delivery'?'pickup':'',focus(){}}]));
  class FormData{constructor(f){this.entries=Object.entries(f.elements).map(([k,v])=>[k,v.value]);}[Symbol.iterator](){return this.entries[Symbol.iterator]();}}
- let source=readFileSync(new URL('../public/shop.js',import.meta.url),'utf8').replace(/^import.*\n/gm,'').replace('remember();load();',`globalThis.cartTest={add,openCart,renderCart,setProducts:p=>products=p,read:()=>({cart,requestKey,orderDraft})};`);
+ let source=readFileSync(new URL('../public/shop.js',import.meta.url),'utf8').replace(/^import.*\n/gm,'').replace('remember();load();',`globalThis.cartTest={add,openCart,renderCart,setProducts:p=>{products=p;catalogueLoaded=true},read:()=>({cart,requestKey,orderDraft})};`);
  const context={document:{querySelector:node,addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)},crypto:{randomUUID:()=>Math.random().toString()},setTimeout:()=>1,clearTimeout(){},esc:x=>x||'',money:x=>x.toFixed(2),shopCategories:{},FormData};runInNewContext(source,context);return{api:context.cartTest,node,form,stored};
 }
 const product={id:'p',name:'Champú',size:'300 ml',priceCents:1999,photos:[]};
