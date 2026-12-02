@@ -33,6 +33,6 @@ export async function createCheckoutSession(body:any,origin:string){
  for(const [id,qty] of quantities){const product=await one('SELECT name,brand,size,price_cents,stock FROM shop_products WHERE id=? AND published=1 AND archived=0',[id]);if(!product||!Number.isSafeInteger(product.price_cents)||product.price_cents<1)throw new InputError('Un producto no está disponible para pago. Actualiza la cesta.',409);if(product.stock===null||product.stock<qty)throw new InputError('Confirma la disponibilidad de este producto con el salón.',409);const copy=catalogueCopy(product.name,product.brand);lines.push({name:(copy?.name||product.name)+(product.size?' · '+product.size:''),priceCents:product.price_cents,quantity:qty});}
  const params=checkoutParameters(lines,origin);
  const stripe=new Stripe(env.STRIPE_SECRETA!,{apiVersion:checkoutApiVersion,httpClient:Stripe.createFetchHttpClient(),maxNetworkRetries:1,timeout:15000});
- try{const session=await stripe.checkout.sessions.create(params);if(!session.client_secret)throw new Error('Missing client secret');return {client_secret:session.client_secret};}
+ try{const session=await stripe.checkout.sessions.create(params);if(!session.client_secret)throw new Error('Missing client secret');return {client_secret:session.client_secret,summary:{currency:'eur',items:lines,totalCents:lines.reduce((sum,line)=>sum+line.priceCents*line.quantity,0)}};}
  catch{throw new InputError('No se ha podido abrir el pago. Inténtalo de nuevo más tarde.',502);}
 }

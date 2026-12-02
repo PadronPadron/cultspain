@@ -22,7 +22,7 @@ Owner-only preview `/checkout.html`:
 2. Add existing published products to the basket on `/tienda`.
 3. Open `/checkout.html` in the same browser. Only product IDs and quantities are sent; the server fetches the actual names, formats, prices and availability from D1.
 4. Products without a confirmed price or stock cannot enter the preview. Only salon pickup is priced; shipping requires a confirmed delivery total.
-5. The server returns JSON `{client_secret}`, not a redirect to `session.url`. The secret stays out of URLs and logs. Only the publishable API key reaches the browser.
+5. The server returns JSON `{client_secret,summary}`, not a redirect to `session.url`. The secret stays out of URLs and logs. Only the publishable API key reaches the browser.
 
 The existing protected routes are `/api/admin/checkout-config` and `/api/admin/create-checkout-session`. Existing same-origin checks and owner authentication are reused; no new authentication middleware was added. `keep_vars:true` preserves Cloudflare-managed variables. Do not hardcode keys or add production secrets to Git.
 
@@ -41,7 +41,7 @@ The existing protected routes are `/api/admin/checkout-config` and `/api/admin/c
 
 - Automated checks cover fixed Studio fields, source-of-truth pricing, basket validation, unavailable stock, secret isolation, JSON client-secret response, safe errors and the browser SDK mount/confirm flow.
 - In test mode use `4242 4242 4242 4242`, a future expiry and any3-digit CVC. Never use test cards with live keys.
-- Rendering a form or creating a Session does not establish successful payment or fulfillment. A real end-to-end payment remains to be verified after the missing order/webhook work.
+- Live verification: an owner preview Session was created from one website Filler Shampoo item at25,95 EUR, and Stripe rendered its form. No payment was submitted. The browser basket was restored to empty. Rendering a form or creating a Session does not establish successful payment or fulfillment. A real end-to-end payment remains to be verified after the missing order/webhook work.
 
 ## Files and resources
 
