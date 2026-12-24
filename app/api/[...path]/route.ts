@@ -45,10 +45,15 @@ async function historicalShopExpenses(){
  return rows.map(camel);
 }
 async function state(){
+ let stage="servicios";
+ try {
  // Keep D1 initialization and registry reads within the Worker's connection budget.
  const services=await salonServices(true);
+ stage="agenda";
  const agenda=await schedulingState(true);
+ stage="iCloud";
  const icloud=await icloudStatus();
+ stage="registros";
  const registry=await database().batch([
   ...resources.map(table=>stmt(`SELECT * FROM ${table} ORDER BY created_at DESC`)),
   stmt('SELECT * FROM order_lines'),
@@ -57,18 +62,30 @@ async function state(){
  const tables=resources.map((table,index)=>[table,registry[index].results.map(camel)]);
  const lines=registry[resources.length].results;
  const documents=registry[resources.length+1].results;
+ stage="fichas";
  const visits=await visitList();
+ stage="Telegram";
  const telegram=await telegramStatus();
+ stage="WhatsApp";
  const whatsapp=await whatsappStatus();
+ stage="canales";
  const channel=await setting('notifications_channel');
  const shopExpenseHistory=await historicalShopExpenses().catch(()=>null);
+ stage="resumen";
  const result:any={...Object.fromEntries(tables),salonServices:services,...agenda,icloud,shopExpenseHistory,version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};
  const byOrder=new Map<string,any[]>();
  for(const raw of lines){const line=camel(raw);const group=byOrder.get(line.orderId)||[];group.push(line);byOrder.set(line.orderId,group)}
  for(const order of result.orders)order.lines=byOrder.get(order.id)||[];
  result.documents=documents.map(x=>{const c=camel(x);delete c.objectKey;return c});
+ stage="Stripe";
  result.visits=visits;result.stripe=stripeConfiguration();result.telegram=telegram;result.whatsapp=whatsapp;result.notificationChannel=channel||'telegram';
  result.expenses=result.expenses.map((x:any)=>({...x,amount:x.paymentStatus==='paid'?x.totalCents/100:0}));return result
+ } catch(error) {
+  if(error instanceof InputError)throw error;
+  const message=error instanceof Error?error.message:'';
+  const code=/too many|limit exceeded/i.test(message)?'Límite de consultas':/different request|I\/O context/i.test(message)?'Contexto de sesión':/no such table|no such column/i.test(message)?'Esquema de datos':/D1_ERROR/i.test(message)?'Consulta D1':error instanceof ReferenceError?'Referencia de servidor':error instanceof TypeError?'Tipo de dato':'Error de servidor';
+  throw new InputError(`No se pudo cargar la administración (${stage} · ${code}).`,503);
+ }
 }
 async function dataFor(table:string,b:any,old:any){
  if(table==='clients')return {first_name:text(b.firstName,100),last_name:text(b.lastName,100),phone:text(b.phone,30),email:email(b.email),nif:text(b.nif,30),address:text(b.address,500),notes:text(b.notes,3000)};
