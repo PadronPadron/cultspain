@@ -5,3 +5,26 @@
 .agenda-connections{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}#integration-note{font-size:13px;color:#bbb;margin-bottom:14px;line-height:1.5}#calendar-result{margin-top:20px;overflow-wrap:anywhere}#calendar-result label{display:block;margin:18px 0 10px}#calendar-result input{width:100%;margin-top:8px}#client-detail>p{line-height:1.6}
 
 .icloud-source{border:1px solid #555;border-radius:12px;padding:16px;margin:12px 0}.icloud-help{margin:24px 0;line-height:1.6}#icloud-add{display:grid;gap:16px;margin-top:24px}#icloud-add label{display:grid;gap:8px}#icloud-add input:not([type=checkbox]){width:100%;min-width:0;font-size:16px}.icloud-consent{grid-template-columns:20px 1fr;line-height:1.5;font-size:14px}.icloud-consent input{width:18px;height:18px}#icloud-result{margin-top:16px;line-height:1.5}
+
+.agenda-finance-open :is(.finance-stripe, #install-note, .kpi-grid) { display: none; }
+.agenda-finance-open .finance-entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.agenda-finance-open .finance-entry-actions button { flex: 1 1 140px; }
+.finance-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px; margin-block: 16px; }
+.finance-chart h2 { font-size: 18px; margin: 0 0 8px; }
+.finance-chart dl { margin: 0; }
+.finance-chart dl div { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-block: 5px; }
+.finance-chart dd { margin: 0; font-variant-numeric: tabular-nums; }
+.finance-chart-income::before, .finance-chart-expense::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%;
+  background: #9edeb8;
+}
+.finance-chart-expense::before { background: #f2bf8d; }
+.finance-donut {
+  display: grid; place-items: center; width: 92px; aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(#9edeb8 0 var(--income-share), #f2bf8d var(--income-share) 100%);
+}
+.finance-donut::after { content: ''; width: 66%; aspect-ratio: 1; border-radius: 50%; background: #171717; }
+@media (max-width: 800px) {
+  .agenda-app .sidebar nav { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .agenda-app .sidebar nav button { padding-inline: 5px; font-size: 14px; }
+}
