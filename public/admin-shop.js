@@ -3,7 +3,7 @@ import{purchaseOrderText,purchaseOrderHTML}from'./shop-purchase.js';
 import{shopCategories,shopOrderStatuses,shopMethods}from'./shop-common.js';
 import{readAdminNavigation,saveAdminNavigation}from'./admin-navigation.js';
 const $=s=>document.querySelector(s),root=$('#shop-admin-content'),dialog=$('#client-dialog'),labels={products:'Productos',stock:'Almacén',orders:'Pedidos',customers:'Clientes',suppliers:'Proveedores',finance:'Finanzas'},navKey='cultspain.store.navigation.v1';
-let view=readAdminNavigation(navKey,Object.keys(labels),location.hash,today()).view,state,search='',financeType='incomes',showArchived=false,timer,version=0;
+let view=readAdminNavigation(navKey,Object.keys(labels).filter(key=>key!=='finance'),location.hash,today()).view,state,search='',financeType='incomes',showArchived=false,timer,version=0;
 const euro=n=>n===null?'Por confirmar':money(n/100),customer=c=>[c.firstName,c.lastName].filter(Boolean).join(' ')||'Sin nombre';
 const button=(text,attrs='',light=false)=>`<button type="button" class="${light?'button light':'compact-button'}" ${attrs}>${text}</button>`;
 const field=(label,name,value='',type='text',attrs='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value??'')}" ${attrs}></label>`;
