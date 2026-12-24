@@ -346,18 +346,27 @@ function enableInlineRows(form,save,reopen){
   row.append(name,content);
   field.before(row);
   field.hidden=true;
-  const close=()=>{
+  const close=(restoreFocus=true)=>{
    field.hidden=true;
    row.hidden=false;
    footer.hidden=true;
    footer.querySelector('[role=alert]').textContent='';
-   dialog.removeEventListener('click',outside,true);
+   document.removeEventListener('click',outside,true);
+   field.removeEventListener('focusout',leaveUnchanged);
    active=undefined;
    form.classList.remove('inline-row-active');
-   row.focus();
+   if(restoreFocus)row.focus();
+  };
+  const leaveUnchanged=event=>{
+   const next=event.relatedTarget;
+   if(active&&!saving&&next&&!field.contains(next)&&snapshot()===active.original)active.close(false);
   };
   const outside=event=>{
-   if(field.contains(event.target))return;
+   if(!dialog.open||!form.isConnected||field.contains(event.target))return;
+   if(snapshot()===active.original){
+    active.close(false);
+    return;
+   }
    event.preventDefault();
    event.stopImmediatePropagation();
    void commit(Boolean(event.target.closest('.dialog-close')));
@@ -370,7 +379,8 @@ function enableInlineRows(form,save,reopen){
    row.hidden=true;
    footer.hidden=false;
    active={close,field,original:snapshot()};
-   dialog.addEventListener('click',outside,true,{signal:editScope.signal});
+   document.addEventListener('click',outside,{capture:true,signal:editScope.signal});
+   field.addEventListener('focusout',leaveUnchanged,{signal:editScope.signal});
    form.classList.add('inline-row-active');
    controls[0]?.focus();
   };
