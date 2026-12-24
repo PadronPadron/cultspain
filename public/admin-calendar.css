@@ -157,3 +157,10 @@
 .inline-booking-status select { font: inherit; padding: 8px; max-width: 100%; }
 .client-appointment-history { padding-inline-start: 20px; }
 .client-appointment-history li { margin-block: 8px; }
+
+#client-detail .editor-form [hidden] { display: none !important; }
+#client-detail .editable-detail { cursor: text; }
+#client-detail .editable-detail strong { white-space: pre-wrap; overflow-wrap: anywhere; }
+#client-detail .editable-detail:hover,
+#client-detail .editable-detail:focus-visible { background: #292929; }
+#client-detail :is(#inline-booking,#inline-booking-status,#inline-client) > :is(label,fieldset) { grid-column: 1 / -1; }

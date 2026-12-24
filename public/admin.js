@@ -229,23 +229,67 @@ function inlineForm(id, fields){
  return `<form id="${id}" class="editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p><button class="button light" type="submit">Guardar</button></div></form>`;
 }
 
-function reopenWithDrafts(reopen,savedId){
- const drafts=['inline-booking','inline-client'].filter(id=>id!==savedId)
-  .map(id=>[id,document.getElementById(id)]).filter(([,form])=>form)
-  .map(([id,form])=>[id,new FormData(form)]);
- reopen();
- for(const [id,draft] of drafts){
-  const form=document.getElementById(id);
-  if(!form)continue;
-  for(const field of form.elements){
-   if(field.type==='checkbox')field.checked=draft.getAll(field.name).includes(field.value);
-   else if(draft.has(field.name))field.value=draft.get(field.name);
-  }
+function enableInlineRows(form){
+ const footer=form.querySelector('.form-footer');
+ const fields=[...form.children].filter(element=>element!==footer);
+ let active;
+ footer.hidden=true;
+ const cancel=document.createElement('button');
+ cancel.type='button';
+ cancel.className='compact-button';
+ cancel.textContent='Descartar cambios';
+ footer.append(cancel);
+ cancel.onclick=()=>{
+  form.reset();
+  active?.close();
+ };
+ for(const field of fields){
+  const controls=[...field.querySelectorAll('input,select,textarea')];
+  const legend=field.querySelector('legend');
+  const label=legend?'Servicios':field.firstChild.textContent.trim();
+  const select=controls[0];
+  const value=legend?controls.filter(input=>input.checked).map(input=>service(input.value)).join(', ')
+   :select.tagName==='SELECT'?select.selectedOptions[0]?.textContent:select.value;
+  const row=document.createElement('div');
+  row.className='detail-line editable-detail span-2';
+  row.tabIndex=0;
+  row.title='Doble clic para editar';
+  const name=document.createElement('span');
+  name.textContent=label;
+  const content=document.createElement('strong');
+  content.textContent=value||'—';
+  row.append(name,content);
+  field.before(row);
+  field.hidden=true;
+  const close=()=>{
+   field.hidden=true;
+   row.hidden=false;
+   footer.hidden=true;
+   active=undefined;
+   form.classList.remove('inline-row-active');
+   row.focus();
+  };
+  const open=()=>{
+   const current=dialog.querySelector('.inline-row-active');
+   if(current&&current!==form)return;
+   if(active)return;
+   field.hidden=false;
+   row.hidden=true;
+   footer.hidden=false;
+   active={close};
+   form.classList.add('inline-row-active');
+   controls[0]?.focus();
+  };
+  row.ondblclick=open;
+  row.onkeydown=event=>{
+   if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}
+  };
  }
 }
 
 function bindInlineForm(id, save, reopen){
  const form=document.getElementById(id);
+ enableInlineRows(form);
  form.onsubmit=async event=>{
   event.preventDefault();
   const button=form.querySelector('[type=submit]');
@@ -256,7 +300,7 @@ function bindInlineForm(id, save, reopen){
   try{
    await save(new FormData(form));
    await refresh();
-   if(dialog.open&&form.isConnected){reopenWithDrafts(reopen,id);feedback('Datos guardados.');}
+   if(dialog.open&&form.isConnected){reopen();feedback('Datos guardados.');}
   }catch(error){message.textContent=error.message;}
   finally{button.disabled=false;}
  };
@@ -298,8 +342,9 @@ function showBooking(key){
   .map(([id,label])=>`<option value="${id}" ${id===row.status?'selected':''}>${esc(label)}</option>`).join('');
  $('#client-detail').innerHTML=`<h2>${esc(client?fn(client):row.name)}</h2>
   ${inlineForm('inline-booking',scheduleFields+area('Nota de la cita','notes',row.notes))}
-  <label class="inline-booking-status">Estado <select id="inline-status">${statusOptions}</select></label>
-  <p id="inline-status-error" role="alert"></p>
+  ${inlineForm('inline-booking-status',select('Estado','status',statusOptions))}
+  <div class="detail-line"><span>Fin</span><strong>${esc(bookingFinishFormat.format(bookingEnd(row.date,row.time,row.duration)))}</strong></div>
+  ${row.status==='cancelled'?`<div class="detail-line"><span>Fecha y hora</span><strong>${esc(row.date)} · ${esc(row.time)}</strong></div><div class="detail-line"><span>Servicio</span><strong>${esc(service(row.service))}</strong></div><div class="detail-line"><span>Duración</span><strong>${row.duration} min</strong></div>`:''}
   ${row.status==='completed'&&!appointmentApp?receiptAction(row)+btn('Ficha técnica / materiales',`data-booking-visit="${row.id}"`):''}
   ${client?`<h3>Ficha del cliente</h3>${contactPhone(client.phone)}${inlineForm('inline-client',clientFields(client))}`:''}
   ${clientHistory(row.clientId,key)}${visitHistory(row.clientId)}`;
@@ -315,18 +360,12 @@ function showBooking(key){
   });
  },reopen);
  if(client)bindClientFields(client,reopen);
- const status=$('#inline-status');
- status.onchange=async()=>{
-  const next=status.value;
-  status.disabled=true;
-  try{
-   const action=next==='cancelled'?'cancel':next==='confirmed'&&row.status==='pending'?'confirm':next==='completed'&&row.status==='confirmed'?'complete':'status';
-   await api('bookings/'+key,'PUT',{action,status:next,expectedStatus:row.status,expectedDate:row.date,expectedTime:row.time});
-   await refresh();
-   if(status.isConnected&&dialog.open)reopenWithDrafts(reopen);
-  }catch(error){status.value=row.status;$('#inline-status-error').textContent=error.message;}
-  finally{status.disabled=false;}
- };
+ bindInlineForm('inline-booking-status',data=>{
+  const next=data.get('status');
+  if(next===row.status)return;
+  const action=next==='cancelled'?'cancel':next==='confirmed'&&row.status==='pending'?'confirm':next==='completed'&&row.status==='confirmed'?'complete':'status';
+  return api('bookings/'+key,'PUT',{action,status:next,expectedStatus:row.status,expectedDate:row.date,expectedTime:row.time});
+ },reopen);
  dialog.showModal();
 }
 
