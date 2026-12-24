@@ -1,3 +1,4 @@
+import {registerMonthlyRent} from '../lib/fixed-expenses';
 import {syncICloud} from '../lib/icloud';
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
@@ -8,6 +9,7 @@ const worker = {
   scheduled(_event: ScheduledController, _env: Cloudflare.Env, ctx: ExecutionContext) {
     ctx.waitUntil(flushNotifications(10));
     ctx.waitUntil(syncICloud());
+    ctx.waitUntil(registerMonthlyRent(new Date(_event.scheduledTime)));
   },
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     let binding = ctx.props?.CONNECTORS;
