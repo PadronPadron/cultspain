@@ -187,3 +187,10 @@
 @media (max-width: 680px) {
   .appointment-columns { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 }
+.editor-form .inline-new-service :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+}
