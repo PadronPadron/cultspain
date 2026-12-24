@@ -22,10 +22,8 @@ function switchView(v){view=labels[v]&&(!appointmentApp||['bookings','finance','
 function renderNavigation(){
  if(appointmentApp){
   const financeOpen=view==='finance';
-  for(const selector of ['.admin-heading [data-create-booking]','.agenda-connections','#integration-note']){
-   const element=$(selector);
-   if(element)element.hidden=financeOpen;
-  }
+  $('.admin-heading [data-create-booking]').hidden=financeOpen;
+  $('#agenda-settings').hidden=view!=='schedule';
   document.body.classList.toggle('agenda-finance-open',financeOpen);
  }
  $('#admin-section').value=view;$('#admin-title').innerHTML=appointmentApp?labels[view]:title[view];$('#breadcrumb').textContent=labels[view];document.querySelectorAll('.sidebar [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
