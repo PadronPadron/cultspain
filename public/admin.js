@@ -104,18 +104,46 @@ function financeChart(received,paid){
   </dl></div>
  </section>`;
 }
+function consolidatedFinance(salon){
+ const header=toolbar('Resumen financiero','Salón y tienda · según el periodo seleccionado');
+ if(!Array.isArray(state.shopFinance))return `<section class="panel table-panel">${header}<p class="settings-note">No se pudo cargar el resumen de la tienda. ${btn('Actualizar','id="refresh-consolidated"')}</p></section>`;
+ const shop={received:0,documented:0,paid:0};
+ for(const item of state.shopFinance){
+  if(inPeriod(item.date)&&Object.hasOwn(shop,item.metric))shop[item.metric]+=item.cents;
+ }
+ const columns=[['Ingresos registrados','received'],['Gastos documentados','documented'],['Gastos pagados','paid'],['Saldo de cobros y pagos','balance']];
+ const amount=(area,metric)=>metric==='balance'?area.received-area.paid:area[metric];
+ return `<section class="panel table-panel finance-consolidated" aria-label="Resumen financiero">
+  ${header}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Resumen por área">
+   <table><thead><tr><th scope="col">Concepto</th><th scope="col">Salón</th><th scope="col">Tienda</th><th scope="col">Total</th></tr></thead>
+   <tbody>${columns.map(([label,metric])=>{
+    const salonAmount=amount(salon,metric),shopAmount=amount(shop,metric);
+    return `<tr><th scope="row">${label}</th><td>${eu(salonAmount)}</td><td>${eu(shopAmount)}</td><td><strong>${eu(salonAmount+shopAmount)}</strong></td></tr>`;
+   }).join('')}</tbody></table>
+  </div>
+  <div class="table-actions"><a class="compact-button" href="/admin-shop#finance">Ver registro de la tienda</a></div>
+ </section>`;
+}
 function finance(){
  const expenseRowsInPeriod=state.expenses.filter(x=>inPeriod(x.date)),incomeRowsInPeriod=state.incomes.filter(x=>inPeriod(x.date));
  const expenses=expenseRowsInPeriod.filter(x=>includeArchived||!x.archived),incomes=incomeRowsInPeriod.filter(x=>includeArchived||!x.archived);
  const total=expenseRowsInPeriod.filter(x=>!x.archived).reduce((a,b)=>a+b.totalCents,0),out=expenseRowsInPeriod.filter(x=>!x.archived&&x.paymentStatus==='paid'&&inPeriod(x.paidDate)).reduce((a,b)=>a+b.totalCents,0);
  const cashOut=state.expenses.filter(x=>!x.archived&&x.paymentStatus==='paid'&&inPeriod(x.paidDate)).reduce((a,b)=>a+b.totalCents,0),received=incomeRowsInPeriod.filter(x=>!x.archived).reduce((a,b)=>a+b.amountCents,0);
- content.innerHTML=`<section class="panel mini-panel finance-stripe"><h3>Stripe</h3><p id="stripe-status">${state.stripe?.keysMatch?'Claves configuradas · '+(state.stripe.mode==='live'?'Producción':'Pruebas'):'Pendiente de comprobar STRIPE_PUBLICABLE y STRIPE_SECRETA'}. ${state.stripe?.webhookConfigured?'Webhook configurado.':'Webhook pendiente.'} Los pagos online todavía no están activados.</p>${btn('Comprobar conexión Stripe','id="check-stripe"')} <a class="compact-button" href="/checkout.html">Previsualizar pago de la cesta</a></section><div class="finance-entry-actions">${btn('+ Añadir ingreso','data-new="incomes"','button light')}${btn('+ Añadir gasto','data-new="expenses"','button')}</div><div class="period-bar">${periodTools()}${btn(includeArchived?'Ocultar archivo':'Mostrar archivo','id="toggle-archive"')}${btn('Paquete para asesoría ↓','id="export-package"')}${btn('Ingresos CSV ↓','id="export-incomes"')}${btn('Gastos CSV ↓','id="export-expenses"')}</div>
+ content.innerHTML=`<section class="panel mini-panel finance-stripe"><h3>Stripe</h3><p id="stripe-status">${state.stripe?.keysMatch?'Claves configuradas · '+(state.stripe.mode==='live'?'Producción':'Pruebas'):'Pendiente de comprobar STRIPE_PUBLICABLE y STRIPE_SECRETA'}. ${state.stripe?.webhookConfigured?'Webhook configurado.':'Webhook pendiente.'} Los pagos online todavía no están activados.</p>${btn('Comprobar conexión Stripe','id="check-stripe"')} <a class="compact-button" href="/checkout.html">Previsualizar pago de la cesta</a></section><div class="finance-entry-actions">${btn('+ Añadir ingreso','data-new="incomes"','button light')}${btn('+ Añadir gasto','data-new="expenses"','button')}</div><div class="period-bar">${periodTools()}${btn('Todo el historial','id="finance-all-dates"')}${btn(includeArchived?'Ocultar archivo':'Mostrar archivo','id="toggle-archive"')}${btn('Paquete para asesoría ↓','id="export-package"')}${btn('Ingresos CSV ↓','id="export-incomes"')}${btn('Gastos CSV ↓','id="export-expenses"')}</div>
+ ${consolidatedFinance({received,documented:total,paid:cashOut})}
  ${appointmentApp?financeChart(received,cashOut):''}
  <div class="kpi-grid">${kpi('Ingresos registrados',eu(received),'Añadir un ingreso recibido','incomes','new')}${kpi('Gastos documentados',eu(total),'Por fecha del documento','finance')}${kpi('Pagado a proveedores',eu(cashOut),'Por fecha de pago','finance')}${kpi('Saldo de cobros y pagos',eu(received-cashOut),'Ingresos menos pagos del periodo','finance')}</div>
  <section class="panel table-panel" id="income-register">${toolbar('Registro de ingresos','Cobros reales, con o sin cita. Las citas cobradas se incorporan una sola vez.')}${table(['<span class="desktop-table-label">Fecha</span><span class="mobile-table-label">Ingreso</span>','Concepto / categoría','Cliente','Importe recibido','Forma de cobro','Documentos / acciones'],incomes.sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(x=>{const booking=state.bookings.find(b=>b.id===x.bookingId);return `<tr><td>${esc(x.date)}<div class="mobile-record-summary">${esc(x.description)}</div><small>${esc(x.documentNumber)}</small>${x.archived?'<small>Archivado</small>':''}</td><td>${esc(x.description)}<small>${esc(x.category)}${booking?' · '+esc(service(booking.service)):''}</small></td><td>${esc(fn(state.clients.find(c=>c.id===x.clientId)||{}))||'Sin cliente vinculado'}${booking?'<small>Cobro de cita</small>':''}</td><td><strong>${eu(x.amountCents)}</strong>${btn('Gestionar',`data-manage-finance="incomes" data-id="${x.id}"`,'compact-button mobile-record-manage')}</td><td>${paymentMethods[x.paymentMethod]||esc(x.paymentMethod)}</td><td>${btn('Adjuntar +',`data-upload-type="incomes" data-id="${x.id}"`)}<small>${state.documents.filter(d=>!d.archived&&d.entityType==='incomes'&&d.entityId===x.id).length} archivos</small>${recordActions('incomes',x)}</td></tr>`}).join(''),'incomes')}<div class="finance-total"><span>Ingresos activos del periodo</span><strong>${eu(received)}</strong></div></section>
  <section class="panel table-panel">${toolbar('Registro de gastos','Introduce el impuesto según la factura. Tu asesoría revisa la deducibilidad.')}${table(['<span class="desktop-table-label">Fecha</span><span class="mobile-table-label">Gasto</span>','Categoría / material','Proveedor','Cantidad × precio','Impuesto','Total','Pago','Documentos / acciones'],expenses.map(x=>`<tr><td>${esc(x.date)}<div class="mobile-record-summary">${esc(x.description)}</div><small>${esc(x.invoiceNumber)}</small>${x.archived?'<small>Archivado</small>':''}</td><td>${esc(x.description)}<small>${esc(x.category)}${x.materialSnapshot&&x.materialSnapshot!==x.description?' · '+esc(x.materialSnapshot):''}</small></td><td>${esc(x.supplierSnapshot)||'—'}</td><td>${x.quantity} ${esc(x.unit)} × ${eu(x.priceCents)}</td><td>${eu(x.taxCents)}</td><td><strong>${eu(x.totalCents)}</strong><small class="mobile-record-summary">${x.paymentStatus==='paid'?'Pagado':'Pendiente'}</small>${btn('Gestionar',`data-manage-finance="expenses" data-id="${x.id}"`,'compact-button mobile-record-manage')}</td><td><span class="status-tag ${x.paymentStatus==='paid'?'done':''}">${x.paymentStatus==='paid'?'Pagado':'Pendiente'}</span><small>${esc(x.paidDate)}</small></td><td>${btn('Adjuntar +',`data-upload-type="expenses" data-id="${x.id}"`)}<small>${state.documents.filter(d=>!d.archived&&d.entityType==='expenses'&&d.entityId===x.id).length} archivos</small>${recordActions('expenses',x)}</td></tr>`).join(''),'expenses')}<div class="finance-total"><span>Gastos activos por fecha del documento · pagados en el mismo periodo: ${eu(out)}</span><strong>${eu(total)}</strong></div></section>
  <p class="caption">El importe recibido incluye los impuestos que correspondan. No se calcula una tarifa ni se cobra online. Se conservan originales e historial de correcciones; el paquete incluye ingresos y gastos.</p>`;
- bindPeriod();bindFilters();$('#export-incomes').onclick=()=>download(new Blob(['\ufeff'+csv(incomeRows(incomeRowsInPeriod))],{type:'text/csv;charset=utf-8'}),'incomes.csv');$('#export-expenses').onclick=()=>download(new Blob(['\ufeff'+csv(expenseRows(expenseRowsInPeriod))],{type:'text/csv;charset=utf-8'}),'expenses.csv');$('#export-package').onclick=exportPackage;
+ bindPeriod();bindFilters();
+ $('#refresh-consolidated')?.addEventListener('click',refresh);
+ $('#finance-all-dates').onclick=()=>{
+  const dates=[...state.incomes.map(x=>x.date),...state.expenses.flatMap(x=>[x.date,x.paidDate]),...(state.shopFinance||[]).map(x=>x.date)].filter(Boolean).sort();
+  from=dates[0]||today();to=dates.at(-1)>today()?dates.at(-1):today();render();
+ };
+ $('#export-incomes').onclick=()=>download(new Blob(['\ufeff'+csv(incomeRows(incomeRowsInPeriod))],{type:'text/csv;charset=utf-8'}),'incomes.csv');$('#export-expenses').onclick=()=>download(new Blob(['\ufeff'+csv(expenseRows(expenseRowsInPeriod))],{type:'text/csv;charset=utf-8'}),'expenses.csv');$('#export-package').onclick=exportPackage;
 }
 function manageFinance(type,key){
  const r=state[type]?.find(x=>x.id===key);if(!r)return;if(dialog.open)dialog.close();

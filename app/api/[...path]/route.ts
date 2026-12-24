@@ -1,3 +1,4 @@
+import {ensureShop} from '../../../lib/shop-schema';
 import {ensureBookingNotes} from '../../../lib/booking-notes';
 import {checkoutPublicConfiguration,createCheckoutSession} from '../../../lib/stripe-checkout';
 import {visitList,putVisit} from '../../../lib/visits';
@@ -39,14 +40,29 @@ async function schedulingState(includeNotes=false){
  return {...hours,bookings,busy};
 }
 async function reference(table:string,key:any,allowArchived=false){if(!key)return null;const r=await one(`SELECT * FROM ${table} WHERE id=?`,[required(key,'ID',80)]);if(!r||(!allowArchived&&r.archived))throw new InputError('El registro vinculado no existe o está archivado.');return r}
+async function shopFinanceTotalsByDay(){
+ await ensureShop();
+ // Only totals leave the shop register. The admin does not need customer or document data here.
+ return all(`
+  SELECT date, 'received' AS metric, SUM(amount_cents) AS cents
+  FROM shop_incomes WHERE archived=0 GROUP BY date
+  UNION ALL
+  SELECT date, 'documented', SUM(amount_cents)
+  FROM shop_expenses WHERE archived=0 GROUP BY date
+  UNION ALL
+  SELECT COALESCE(NULLIF(paid_date,''),date), 'paid', SUM(amount_cents)
+  FROM shop_expenses WHERE archived=0 AND payment_status='paid'
+  GROUP BY COALESCE(NULLIF(paid_date,''),date)
+ `);
+}
 async function state(){
- const [services,agenda,icloud,tables,lines,documents,visits,telegram,whatsapp,channel]=await Promise.all([
+ const [services,agenda,icloud,tables,lines,documents,visits,telegram,whatsapp,channel,shopFinance]=await Promise.all([
   salonServices(true),schedulingState(true),icloudStatus(),
   Promise.all(resources.map(async table=>[table,(await all(`SELECT * FROM ${table} ORDER BY created_at DESC`)).map(camel)])),
   all('SELECT * FROM order_lines'),all('SELECT * FROM documents ORDER BY created_at DESC'),
-  visitList(),telegramStatus(),whatsappStatus(),setting('notifications_channel')
+  visitList(),telegramStatus(),whatsappStatus(),setting('notifications_channel'),shopFinanceTotalsByDay().catch(()=>null)
  ]);
- const result:any={...Object.fromEntries(tables),salonServices:services,...agenda,icloud,version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};
+ const result:any={...Object.fromEntries(tables),salonServices:services,...agenda,icloud,shopFinance,version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};
  const byOrder=new Map<string,any[]>();
  for(const raw of lines){const line=camel(raw);const group=byOrder.get(line.orderId)||[];group.push(line);byOrder.set(line.orderId,group)}
  for(const order of result.orders)order.lines=byOrder.get(order.id)||[];
