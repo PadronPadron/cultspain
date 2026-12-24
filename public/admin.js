@@ -276,23 +276,49 @@ function contactPhone(phone) {
  return `<div class="detail-line"><span>Teléfono</span><div class="detail-phone">${call?`<a class="booking-phone-link" href="tel:${call}">${esc(phone)}</a>`:`<span>${esc(phone)||'No indicado'}</span>`}${link}</div></div>`;
 }
 function inlineForm(id, fields){
- return `<form id="${id}" class="editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p><button class="button light" type="submit">Guardar</button></div></form>`;
+ return `<form id="${id}" class="editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p></div></form>`;
 }
 
-function enableInlineRows(form){
+function enableInlineRows(form,save,reopen){
  const footer=form.querySelector('.form-footer');
  const fields=[...form.children].filter(element=>element!==footer);
  let active;
+ const editScope=new AbortController();
+ dialog.addEventListener('close',()=>{if(!form.isConnected||!dialog.open)editScope.abort();},{signal:editScope.signal});
  footer.hidden=true;
- const cancel=document.createElement('button');
- cancel.type='button';
- cancel.className='compact-button';
- cancel.textContent='Descartar cambios';
- footer.append(cancel);
- cancel.onclick=()=>{
-  form.reset();
-  active?.close();
- };
+ const snapshot=()=>JSON.stringify([...new FormData(form)]);
+ let saving=false;
+ async function commit(){
+  if(!active||saving)return;
+  if(snapshot()===active.original){active.close();return;}
+  if(!form.reportValidity())return;
+  saving=true;
+  const message=footer.querySelector('[role=alert]');
+  message.textContent='';
+  const data=new FormData(form);
+  const controls=[...active.field.querySelectorAll('input,select,textarea,button')].filter(control=>!control.disabled);
+  for(const control of controls)control.disabled=true;
+  try{
+   await save(data);
+   await refresh();
+   if(dialog.open&&form.isConnected){editScope.abort();reopen();feedback('Datos guardados.');}
+  }catch(error){message.textContent=error.message;}
+  finally{
+   for(const control of controls)control.disabled=false;
+   saving=false;
+  }
+ }
+ form.onsubmit=event=>{event.preventDefault();void commit();};
+ form.addEventListener('keydown',event=>{
+  if(!active||event.defaultPrevented)return;
+  if(event.key==='Escape'){
+   event.preventDefault();
+   if(!saving){form.reset();active.close();}
+  }else if(event.key==='Enter'&&event.target.matches('input:not([type=checkbox])')&&!event.target.closest('.inline-new-service')){
+   event.preventDefault();
+   void commit();
+  }
+ });
  for(const field of fields){
   const controls=[...field.querySelectorAll('input,select,textarea')];
   const legend=field.querySelector('legend');
@@ -315,9 +341,17 @@ function enableInlineRows(form){
    field.hidden=true;
    row.hidden=false;
    footer.hidden=true;
+   footer.querySelector('[role=alert]').textContent='';
+   dialog.removeEventListener('click',outside,true);
    active=undefined;
    form.classList.remove('inline-row-active');
    row.focus();
+  };
+  const outside=event=>{
+   if(field.contains(event.target))return;
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   void commit();
   };
   const open=()=>{
    const current=dialog.querySelector('.inline-row-active');
@@ -326,7 +360,8 @@ function enableInlineRows(form){
    field.hidden=false;
    row.hidden=true;
    footer.hidden=false;
-   active={close};
+   active={close,field,original:snapshot()};
+   dialog.addEventListener('click',outside,true,{signal:editScope.signal});
    form.classList.add('inline-row-active');
    controls[0]?.focus();
   };
@@ -338,22 +373,7 @@ function enableInlineRows(form){
 }
 
 function bindInlineForm(id, save, reopen){
- const form=document.getElementById(id);
- enableInlineRows(form);
- form.onsubmit=async event=>{
-  event.preventDefault();
-  const button=form.querySelector('[type=submit]');
-  if(button.disabled)return;
-  button.disabled=true;
-  const message=form.querySelector('.form-footer [role=alert]');
-  message.textContent='';
-  try{
-   await save(new FormData(form));
-   await refresh();
-   if(dialog.open&&form.isConnected){reopen();feedback('Datos guardados.');}
-  }catch(error){message.textContent=error.message;}
-  finally{button.disabled=false;}
- };
+ enableInlineRows(document.getElementById(id),save,reopen);
 }
 
 function clientFields(client){
