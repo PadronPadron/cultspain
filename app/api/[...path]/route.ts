@@ -1,4 +1,3 @@
-import {ensureShop} from '../../../lib/shop-schema';
 import {ensureBookingNotes} from '../../../lib/booking-notes';
 import {checkoutPublicConfiguration,createCheckoutSession} from '../../../lib/stripe-checkout';
 import {visitList,putVisit} from '../../../lib/visits';
@@ -41,7 +40,6 @@ async function schedulingState(includeNotes=false){
 }
 async function reference(table:string,key:any,allowArchived=false){if(!key)return null;const r=await one(`SELECT * FROM ${table} WHERE id=?`,[required(key,'ID',80)]);if(!r||(!allowArchived&&r.archived))throw new InputError('El registro vinculado no existe o está archivado.');return r}
 async function shopFinanceTotalsByDay(){
- await ensureShop();
  // Only totals leave the shop register. The admin does not need customer or document data here.
  return all(`
   SELECT date, 'received' AS metric, SUM(amount_cents) AS cents
