@@ -298,13 +298,22 @@ function enableInlineRows(form,save,reopen){
   if(!form.reportValidity())return;
   saving=true;
   const message=footer.querySelector('[role=alert]');
-  message.textContent='';
+  message.textContent='Guardando…';
   const data=new FormData(form);
   const controls=[...active.field.querySelectorAll('input,select,textarea,button')].filter(control=>!control.disabled);
   for(const control of controls)control.disabled=true;
   try{
-   await save(data);
-   await refresh();
+   const result=await save(data);
+   if(result?.booking||result?.client){
+    ++refreshVersion;
+    if(result.booking)state.bookings=state.bookings.map(b=>b.id===result.booking.id?result.booking:b);
+    if(result.client){
+     const {id,firstName,lastName,phone,email}=result.client;
+     state.clients=state.clients.map(c=>c.id===id?result.client:c);
+     state.bookings=state.bookings.map(b=>b.clientId===id?{...b,firstName,lastName,phone,email,name:fn(result.client)}:b);
+    }
+    render();
+   }else if(result)await refresh();
    if(dialog.open&&form.isConnected){
     editScope.abort();
     if(closeCard)dialog.close();
@@ -448,7 +457,7 @@ function showBooking(key){
   const changed=row.status!=='cancelled'&&(data.get('date')!==row.date||data.get('time')!==row.time||
    duration!==row.duration||selected.slice().sort().join('|')!==row.service.split('|').sort().join('|'));
   return api('bookings/'+key,'PUT',{
-   action:changed?'reschedule':'notes',notes:data.get('notes'),expectedNotes:row.notes||'',
+   inline:true,action:changed?'reschedule':'notes',notes:data.get('notes'),expectedNotes:row.notes||'',
    expectedDate:row.date,expectedTime:row.time,expectedDuration:row.duration,expectedService:row.service,
    expectedStatus:row.status,...(changed?{date:data.get('date'),time:data.get('time'),duration,services:selected}:{})
   });
@@ -458,7 +467,7 @@ function showBooking(key){
   const next=data.get('status');
   if(next===row.status)return;
   const action=next==='cancelled'?'cancel':next==='confirmed'&&row.status==='pending'?'confirm':next==='completed'&&row.status==='confirmed'?'complete':'status';
-  return api('bookings/'+key,'PUT',{action,status:next,expectedStatus:row.status,expectedDate:row.date,expectedTime:row.time});
+  return api('bookings/'+key,'PUT',{inline:true,action,status:next,expectedStatus:row.status,expectedDate:row.date,expectedTime:row.time});
  },reopen);
  dialog.showModal();
 }

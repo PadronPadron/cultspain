@@ -8,7 +8,7 @@ import {ensureICloud,icloudBusy,icloudStatus,icloudAction} from '../../../lib/ic
 import {calendarFeed,secretHash} from '../../../lib/calendar-feed';
 import {pushPublicKey,savePush,testPush,pushQueueStmt} from '../../../lib/push';
 import {beautyAPI} from '../../../lib/beauty';
-import {env} from 'cloudflare:workers';
+import {env,waitUntil} from 'cloudflare:workers';
 import{InputError,text,required,cents,date,email,expenseTotals,sniffFile,quantity}from'../../../lib/accounting';
 import{admin,sameOrigin,database,stmt,all,one,auditStmt,camel,now,id,revisionBatch,calendarVersion,calendarBatch}from'../../../lib/store';
 // @ts-ignore Shared pure scheduling rules; no browser APIs are called by these functions.
@@ -27,11 +27,11 @@ export const dynamic='force-dynamic';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const resources=['clients','suppliers','materials','expenses','incomes','orders'];
 async function schedule(){const s=await one("SELECT value FROM settings WHERE key='schedule'");return s?JSON.parse(s.value):{week:initial().week,exceptions:{}}}
-async function bookingData(includeNotes=false){
+async function bookingData(includeNotes=false,key?:string){
  if(includeNotes)await ensureBookingNotes();
  const notesColumn=includeNotes?",COALESCE(n.notes,'') AS notes":"";
  const notesJoin=includeNotes?' LEFT JOIN booking_notes n ON n.booking_id=b.id':'';
- const rows=await all(`SELECT b.*,c.first_name,c.last_name,c.phone,c.email${notesColumn} FROM bookings b JOIN clients c ON c.id=b.client_id${notesJoin}`);
+ const rows=await all(`SELECT b.*,c.first_name,c.last_name,c.phone,c.email${notesColumn} FROM bookings b JOIN clients c ON c.id=b.client_id${notesJoin}${key?' WHERE b.id=?':''}`,key?[key]:[]);
  return rows.map(x=>({...camel(x),name:[x.first_name,x.last_name].filter(Boolean).join(' ')||'Sin nombre',price:x.price_confirmed?x.price_cents/100:null,paid:x.paid_cents/100}));
 }
 async function schedulingState(includeNotes=false){
@@ -68,7 +68,10 @@ async function putResource(table:string,key:string|undefined,b:any,actor:string)
  const old=key?await one(`SELECT * FROM ${table} WHERE id=?`,[key]):null;if(key&&!old)throw new InputError('No se ha encontrado el registro.',404);if(old&&b.revision!==old.revision)throw new InputError('El registro ha cambiado en otra ventana. Actualiza la página.',409);
  if(b.action==='archive'||b.action==='restore'){if(!old)throw new InputError('No se ha encontrado el registro.',404);const archived=b.action==='archive'?1:0;if(table==='expenses')required(b.correctionReason,'Motivo de archivo',1000);await revisionBatch(table,key!,old.revision,[stmt(`UPDATE ${table} SET archived=?,revision=revision+1,updated_at=? WHERE id=?`,[archived,now(),key]),auditStmt(actor,table,key!,b.action,old,{archived,reason:b.correctionReason||''})]);return {id:key}}
  if(table==='orders')return putOrder(key,b,actor,old);
- const data=await dataFor(table,b,old);const recordId=key||id();const values:any={...data,updated_at:now()};if(!old){values.id=recordId;values.created_at=values.updated_at}const fields=Object.keys(values);const query=old?stmt(`UPDATE ${table} SET ${fields.map(k=>k+'=?').join(',')},revision=revision+1 WHERE id=?`,[...Object.values(values),recordId]):stmt(`INSERT INTO ${table}(${fields.join(',')}) VALUES(${fields.map(()=>'?').join(',')})`,Object.values(values));const commands=[query,auditStmt(actor,table,recordId,old?'update':'create',old,values)];if(old)await revisionBatch(table,recordId,old.revision,commands);else await database().batch(commands);return {id:recordId};
+ const data=await dataFor(table,b,old);const recordId=key||id();const values:any={...data,updated_at:now()};if(!old){values.id=recordId;values.created_at=values.updated_at}const fields=Object.keys(values);const query=old?stmt(`UPDATE ${table} SET ${fields.map(k=>k+'=?').join(',')},revision=revision+1 WHERE id=?`,[...Object.values(values),recordId]):stmt(`INSERT INTO ${table}(${fields.join(',')}) VALUES(${fields.map(()=>'?').join(',')})`,Object.values(values));const commands=[query,auditStmt(actor,table,recordId,old?'update':'create',old,values)];if(old)await revisionBatch(table,recordId,old.revision,commands);else await database().batch(commands);
+ return table==='clients'&&old
+  ? {id:recordId,client:camel({...old,...values,revision:old.revision+1})}
+  : {id:recordId};
 }
 async function putOrder(key:string|undefined,b:any,actor:string,old:any){
  const supplier=await reference('suppliers',b.supplierId,old?.supplier_id===b.supplierId);if(!supplier)throw new InputError('Selecciona un proveedor.');const status=b.status||'draft';if(!['draft','ordered','received','cancelled'].includes(status))throw new InputError('Estado del pedido no válido.');if(old&&old.status!=='draft'&&b.action!=='status')throw new InputError('El contenido del pedido está fijado. Solo puedes cambiar su estado.');
@@ -127,7 +130,12 @@ async function handler(request:Request){
  if((method==='POST'||method==='PUT')&&resources.includes(type)){const b:any=await request.json();if(method==='PUT'&&!key)throw new InputError('Falta el ID.');return json(await putResource(type,key,b,actor),method==='POST'?201:200)}
  if(method==='PUT'&&type==='schedule'){const version=await calendarVersion();const b:any=await request.json();if(!Array.isArray(b.week)||b.week.length!==7||b.week.some((c:any)=>!validHours(c)))throw new InputError('Revisa el horario semanal.');if(!b.exceptions||typeof b.exceptions!=='object'||Object.keys(b.exceptions).length>1000)throw new InputError('Excepciones no válidas.');for(const [d,c]of Object.entries(b.exceptions)){date(d);if(!validHours(c))throw new InputError('Revisa las horas de la excepción.')}const old=await schedule(),s={...b,bookings:await bookingData()};const existingConflicts=new Set(conflicts({...old,bookings:s.bookings}).map((booking:any)=>booking.id));const affected=conflicts(s).filter((booking:any)=>!existingConflicts.has(booking.id));if(affected.length)throw new InputError(`El nuevo horario afecta a ${affected.length} citas. Ajusta las horas o cancela esas citas primero.`,409);await calendarBatch(version,[stmt("INSERT INTO settings(key,value) VALUES('schedule',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[JSON.stringify({week:b.week,exceptions:b.exceptions})]),auditStmt(actor,'settings','schedule','update',old,b)]);return json({ok:true})}
  if(method==='PUT'&&type==='bookings'&&key){
-  return json(await changeBooking(key,await request.json(),actor))
+  const body:any=await request.json();
+  if(!body.inline)return json(await changeBooking(key,body,actor));
+  await changeBooking(key,body,actor,false);
+  if(['confirm','reschedule','cancel'].includes(body.action))waitUntil(flushNotifications(1));
+  const [booking]=await bookingData(true,key);
+  return json({id:key,booking});
  }
  throw new InputError('Ruta no encontrada.',404)
 }
