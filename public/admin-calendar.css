@@ -164,3 +164,8 @@
 #client-detail .editable-detail:hover,
 #client-detail .editable-detail:focus-visible { background: #292929; }
 #client-detail :is(#inline-booking,#inline-booking-status,#inline-client) > :is(label,fieldset) { grid-column: 1 / -1; }
+
+.service-checklist .inline-new-service { padding: 8px; grid-column: 1 / -1; }
+.inline-new-service summary { cursor: pointer; margin-bottom: 8px; }
+.service-checklist .inline-new-service label { display: grid; gap: 5px; margin-block: 8px; }
+.inline-new-service [role="status"]:empty { display: none; }

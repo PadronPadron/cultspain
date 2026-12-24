@@ -157,7 +157,57 @@ function field(label,name,value='',type='text',extra=''){return `<label>${label}
 function area(label,name,value=''){return `<label class="span-2">${label}<textarea name="${name}" rows="3" maxlength="3000">${esc(value)}</textarea></label>`}
 function select(label,name,html){return `<label>${label}<select aria-label="${esc(label)}" name="${name}">${html}</select></label>`}
 function openModal(heading,html,onSubmit,onSaved){if(dialog.open)dialog.close();$('#client-detail').innerHTML=`<p class="eyebrow">CULT SPAIN · GESTIÓN</p><h2>${heading}</h2><form id="editor-form" class="editor-form">${html}<div class="span-2 form-footer"><p id="form-error" role="alert"></p><button class="button light" type="submit">Guardar</button></div></form>`;dialog.showModal();$('#editor-form').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button[type=submit]');try{b.disabled=true;const result=await onSubmit(new FormData(e.currentTarget));dialog.close();await refresh();feedback('Datos guardados.');if(onSaved)await onSaved(result)}catch(err){$('#form-error').textContent=err.message;b.disabled=false}}}
-function serviceChecklist(selected=[]){return `<fieldset class="span-2 service-checklist"><legend>Servicios · puedes elegir varios</legend>${services.filter(s=>s.active||selected.includes(s.id)).map(s=>`<label><input type="checkbox" name="services" value="${s.id}" ${selected.includes(s.id)?'checked':''}><span>${esc(s.name)}${s.duration?`<small>${s.duration} min</small>`:''}</span></label>`).join('')}</fieldset>`;}
+function serviceOption(service,checked=false){
+ return `<label><input type="checkbox" name="services" value="${esc(service.id)}" ${checked?'checked':''}><span>${esc(service.name)}${service.duration?`<small>${service.duration} min</small>`:''}</span></label>`;
+}
+function serviceChecklist(selected=[]){
+ return `<fieldset class="span-2 service-checklist"><legend>Servicios · puedes elegir varios</legend>
+ ${services.filter(s=>s.active||selected.includes(s.id)).map(s=>serviceOption(s,selected.includes(s.id))).join('')}
+ <details class="inline-new-service">
+  <summary>+ Nuevo servicio</summary>
+  <label>Nombre<input data-service-name maxlength="180"></label>
+  <label>Categoría<select data-service-group>${serviceGroups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label>
+  <label>Duración orientativa, minutos<input data-service-duration type="number" min="1" step="1"></label>
+  <button type="button" class="compact-button" data-create-inline-service>Crear y seleccionar</button>
+  <p role="status"></p>
+ </details></fieldset>`;
+}
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Enter'||!event.target.matches('.inline-new-service input'))return;
+ event.preventDefault();
+ event.target.closest('details').querySelector('[data-create-inline-service]').click();
+});
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-create-inline-service]');
+ if(!button||button.disabled)return;
+ const details=button.closest('details'),checklist=details.closest('fieldset');
+ const nameField=details.querySelector('[data-service-name]'),durationField=details.querySelector('[data-service-duration]');
+ const name=nameField.value.trim(),group=details.querySelector('[data-service-group]').value;
+ const duration=durationField.value?Number(durationField.value):null;
+ const message=details.querySelector('[role=status]');
+ if(!name||!durationField.checkValidity()){
+  message.textContent='Introduce un nombre y una duración válida en minutos, o deja la duración en blanco.';
+  (!name?nameField:durationField).focus();
+  return;
+ }
+ button.disabled=true;
+ try{
+  const {id}=await api('services','POST',{name,group,duration,bookable:false});
+  const newService={id,name,group,duration,active:true,bookable:false};
+  if(!services.some(s=>s.id===id))services=[...services,newService];
+  if(!details.isConnected)return;
+  const previous=checklist.querySelector('[name=services]');
+  details.insertAdjacentHTML('beforebegin',serviceOption(newService));
+  const choice=details.previousElementSibling.querySelector('input');
+  choice.checked=true;
+  choice.onchange=previous?.onchange||null;
+  choice.dispatchEvent(new Event('change',{bubbles:true}));
+  nameField.value=durationField.value=message.textContent='';
+  details.open=false;
+  choice.focus();
+ }catch(error){message.textContent=error.message;}
+ finally{button.disabled=false;}
+});
 function selectedDuration(form){return [...form.querySelectorAll('[name=services]:checked')].reduce((sum,input)=>sum+(services.find(s=>s.id===input.value)?.duration||0),0)||60;}
 function serviceView(){const rows=services.filter(s=>includeArchived||s.active);content.innerHTML=`<section class="panel table-panel">${toolbar('Catálogo de servicios','Edita la carta y los servicios disponibles para reservar.',btn('+ Servicio','data-new-salon-service')+btn(includeArchived?'Ocultar archivo':'Mostrar archivo','data-toggle-service-archive'))}${table(['Servicio','Categoría','Duración','Reserva online','Acciones'],rows.map(s=>`<tr><td>${esc(s.name)}${!s.active?'<small>Archivado</small>':''}</td><td>${esc(serviceGroups.find(g=>g.id===s.group)?.name||s.group)}</td><td>${s.duration?s.duration+' min':'Por acordar'}</td><td>${s.bookable?'Sí':'Consultar'}</td><td>${btn('Editar',`data-edit-salon-service="${s.id}"`)}${btn(s.active?'Archivar':'Restaurar',`data-archive-salon-service="${s.id}"`)}</td></tr>`).join(''))}</section>`;}
 function editSalonService(key){const s=services.find(s=>s.id===key)||{};openModal(s.id?'Editar servicio':'Nuevo servicio',field('Nombre','name',s.name||'','text','required maxlength="180"')+select('Categoría','group',serviceGroups.map(g=>`<option value="${g.id}" ${g.id===s.group?'selected':''}>${esc(g.name)}</option>`).join(''))+field('Duración orientativa, minutos','duration',s.duration||'','number','min="1" step="1"')+area('Descripción','description',s.description||'')+`<label class="span-2"><input type="checkbox" name="bookable" ${s.bookable?'checked':''}> Permitir reserva online</label><label class="span-2"><input type="checkbox" name="estimated" ${s.estimated?'checked':''}> Duración orientativa</label><label class="span-2"><input type="checkbox" name="consultation" ${s.consultation?'checked':''}> Consulta previa</label>`,d=>api('services'+(s.id?'/'+s.id:''),s.id?'PUT':'POST',{...Object.fromEntries(d),duration:d.get('duration')?Number(d.get('duration')):null,bookable:d.has('bookable'),estimated:d.has('estimated'),consultation:d.has('consultation'),revision:s.revision}));}
@@ -295,7 +345,7 @@ function bindInlineForm(id, save, reopen){
   const button=form.querySelector('[type=submit]');
   if(button.disabled)return;
   button.disabled=true;
-  const message=form.querySelector('[role=alert]');
+  const message=form.querySelector('.form-footer [role=alert]');
   message.textContent='';
   try{
    await save(new FormData(form));
