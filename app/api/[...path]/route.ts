@@ -45,12 +45,23 @@ async function historicalShopExpenses(){
  return rows.map(camel);
 }
 async function state(){
- const [services,agenda,icloud,tables,lines,documents,visits,telegram,whatsapp,channel,shopExpenseHistory]=await Promise.all([
-  salonServices(true),schedulingState(true),icloudStatus(),
-  Promise.all(resources.map(async table=>[table,(await all(`SELECT * FROM ${table} ORDER BY created_at DESC`)).map(camel)])),
-  all('SELECT * FROM order_lines'),all('SELECT * FROM documents ORDER BY created_at DESC'),
-  visitList(),telegramStatus(),whatsappStatus(),setting('notifications_channel'),historicalShopExpenses().catch(()=>null)
+ // Keep D1 initialization and registry reads within the Worker's connection budget.
+ const services=await salonServices(true);
+ const agenda=await schedulingState(true);
+ const icloud=await icloudStatus();
+ const registry=await database().batch([
+  ...resources.map(table=>stmt(`SELECT * FROM ${table} ORDER BY created_at DESC`)),
+  stmt('SELECT * FROM order_lines'),
+  stmt('SELECT * FROM documents ORDER BY created_at DESC')
  ]);
+ const tables=resources.map((table,index)=>[table,registry[index].results.map(camel)]);
+ const lines=registry[resources.length].results;
+ const documents=registry[resources.length+1].results;
+ const visits=await visitList();
+ const telegram=await telegramStatus();
+ const whatsapp=await whatsappStatus();
+ const channel=await setting('notifications_channel');
+ const shopExpenseHistory=await historicalShopExpenses().catch(()=>null);
  const result:any={...Object.fromEntries(tables),salonServices:services,...agenda,icloud,shopExpenseHistory,version:2,backend:'d1',mode:import.meta.env.DEV?'local':'cloudflare'};
  const byOrder=new Map<string,any[]>();
  for(const raw of lines){const line=camel(raw);const group=byOrder.get(line.orderId)||[];group.push(line);byOrder.set(line.orderId,group)}
