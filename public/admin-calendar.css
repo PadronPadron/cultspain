@@ -169,3 +169,21 @@
 .inline-new-service summary { cursor: pointer; margin-bottom: 8px; }
 .service-checklist .inline-new-service label { display: grid; gap: 5px; margin-block: 8px; }
 .inline-new-service [role="status"]:empty { display: none; }
+
+.appointment-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px;
+  margin: 0 0 24px;
+}
+.appointment-columns-single { grid-template-columns: minmax(0, 1fr); }
+.appointment-column { min-width: 0; }
+.appointment-column h3 { margin: 0 0 8px; }
+.appointment-column .editor-form { gap: 0; }
+.appointment-column .detail-line { padding-block: 9px; gap: 12px; }
+.appointment-column .detail-line > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.appointment-column .editor-form > :is(label, fieldset, .form-footer) { margin-block: 8px; }
+@media (max-width: 680px) {
+  .appointment-columns { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}

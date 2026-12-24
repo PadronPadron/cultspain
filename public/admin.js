@@ -391,12 +391,17 @@ function showBooking(key){
  const statusOptions=Object.entries(statuses).filter(([id])=>['pending','confirmed','completed','cancelled'].includes(id))
   .map(([id,label])=>`<option value="${id}" ${id===row.status?'selected':''}>${esc(label)}</option>`).join('');
  $('#client-detail').innerHTML=`<h2>${esc(client?fn(client):row.name)}</h2>
+  <div class="appointment-columns${client?'':' appointment-columns-single'}">
+  <section class="appointment-column" aria-labelledby="appointment-details-title">
+  <h3 id="appointment-details-title">Cita</h3>
   ${inlineForm('inline-booking',scheduleFields+area('Nota de la cita','notes',row.notes))}
   ${inlineForm('inline-booking-status',select('Estado','status',statusOptions))}
   <div class="detail-line"><span>Fin</span><strong>${esc(bookingFinishFormat.format(bookingEnd(row.date,row.time,row.duration)))}</strong></div>
   ${row.status==='cancelled'?`<div class="detail-line"><span>Fecha y hora</span><strong>${esc(row.date)} · ${esc(row.time)}</strong></div><div class="detail-line"><span>Servicio</span><strong>${esc(service(row.service))}</strong></div><div class="detail-line"><span>Duración</span><strong>${row.duration} min</strong></div>`:''}
   ${row.status==='completed'&&!appointmentApp?receiptAction(row)+btn('Ficha técnica / materiales',`data-booking-visit="${row.id}"`):''}
-  ${client?`<h3>Ficha del cliente</h3>${contactPhone(client.phone)}${inlineForm('inline-client',clientFields(client))}`:''}
+  </section>
+  ${client?`<section class="appointment-column" aria-labelledby="appointment-client-title"><h3 id="appointment-client-title">Ficha del cliente</h3>${contactPhone(client.phone)}${inlineForm('inline-client',clientFields(client))}</section>`:''}
+  </div>
   ${clientHistory(row.clientId,key)}${visitHistory(row.clientId)}`;
  bindInlineForm('inline-booking',data=>{
   const selected=data.getAll('services');
