@@ -199,3 +199,7 @@
 @media (max-width: 760px) {
   #client-dialog > .dialog-close { position: sticky; top: 0; }
 }
+.finance-scan { padding: 12px; border: 1px solid #444; border-radius: 8px; }
+.editor-form .finance-scan input { display: block; width: 100%; }
+.finance-scan [role="status"]:empty { display: none; }
+.finance-scan pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
