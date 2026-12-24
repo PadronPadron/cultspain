@@ -150,3 +150,10 @@
 .booking-client-notes{margin-top:16px;font-size:14px;line-height:1.6}
 .booking-client-notes small{color:#aaa;font-size:12px}
 .booking-client-notes p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.agenda-daily-list { display: grid; }
+.agenda-cell-bookings, .agenda-daily-list { max-height: none; overflow: visible; }
+.inline-booking-status { display: flex; align-items: center; gap: 12px; margin-block: 12px; }
+.inline-booking-status select { font: inherit; padding: 8px; max-width: 100%; }
+.client-appointment-history { padding-inline-start: 20px; }
+.client-appointment-history li { margin-block: 8px; }

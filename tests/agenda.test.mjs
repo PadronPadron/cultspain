@@ -18,6 +18,7 @@ function fixture(){
  deps.notificationStmt=(key,event,day,time,service,pending,duration)=>stmt("INSERT INTO notifications(id,booking_id,event,payload,status,attempts,updated_at,next_attempt_at,last_error,channel) VALUES(?,?,?,?,'pending',0,?,?,'','telegram')",[deps.id(),key,event,JSON.stringify({day,time,service,pending,duration}),deps.now(),deps.now()]);deps.flushNotifications=async()=>{};deps.pushQueueStmt=()=>stmt('SELECT 1');
  deps.camel=row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/_([a-z])/g,(_,c)=>c.toUpperCase()),v]));
  Object.assign(deps,load('lib/salon-services.ts',deps,['salonServices','resolveServices','putSalonService','salonServiceTitle']));
+ deps.ensureBookingNotes=async()=>db.exec("CREATE TABLE IF NOT EXISTS booking_notes(booking_id TEXT PRIMARY KEY REFERENCES bookings(id),notes TEXT NOT NULL)");
  return {setBusy:value=>busy=value,db,...load('lib/create-appointment.ts',deps,['createAppointment']),...load('lib/booking-actions.ts',deps,['changeBooking']),...deps};
 }
 test('owner agenda creates, reuses client, edits service, rejects overlaps and stale updates, then releases cancelled time',async()=>{
@@ -42,15 +43,17 @@ test('simultaneous manual creates allow only one appointment and roll back the o
  const result=await Promise.allSettled([f.createAppointment({...body,firstName:'One'},'owner'),f.createAppointment({...body,firstName:'Two'},'owner')]);assert.equal(result.filter(r=>r.status==='fulfilled').length,1);assert.equal((await f.all('SELECT * FROM bookings')).length,1);assert.equal((await f.all('SELECT * FROM clients')).length,1);f.db.close();
 });
 
-test('server owner creation, confirmation and rescheduling all reject imported occupied time',async()=>{
- const f=fixture(),service=model.bookingServices[0];let date,time;
- for(let n=1;n<15;n++){date=model.addDays(model.today(),n);time=model.slots(model.initial(),date,service)[0];if(time)break}
- const body={date,time,service:service.id,duration:60,phone:'+34000000000',firstName:'Test',status:'pending'};
- f.setBusy([{date,time,duration:60,external:true}]);await assert.rejects(f.createAppointment(body,'owner'),e=>e.status===409);
- f.setBusy([]);const booking=await f.createAppointment(body,'owner');f.setBusy([{date,time,duration:60,external:true}]);
- await assert.rejects(f.changeBooking(booking.id,{action:'confirm'},'owner',false),e=>e.status===409);
- await assert.rejects(f.changeBooking(booking.id,{action:'reschedule',date,time,expectedDate:date,expectedTime:time},'owner',false),e=>e.status===409);
- await f.changeBooking(booking.id,{action:'cancel'},'owner',false);f.db.close();
+test('owner can book four consecutive appointments across an iCloud block with no buffer',async()=>{
+ const f=fixture(),date=model.today(),service=model.bookingServices[0].id;
+ f.setBusy([{date,time:'01:00',duration:120,external:true}]);
+ const body={date,service,time:'01:00',duration:10,status:'confirmed',notes:'Original'};
+ const first=await f.createAppointment(body,'owner');
+ for(const time of ['01:10','01:20','01:30'])await f.createAppointment({...body,time},'owner');
+ await assert.rejects(f.createAppointment({...body,time:'01:09'},'owner'),e=>e.status===409);
+ await f.changeBooking(first.id,{action:'notes',notes:'Updated',expectedNotes:'Original'},'owner',false);
+ assert.equal((await f.one('SELECT notes FROM booking_notes WHERE booking_id=?',[first.id])).notes,'Updated');
+ await assert.rejects(f.changeBooking(first.id,{action:'notes',notes:'Stale',expectedNotes:'Original'},'owner',false),e=>e.status===409);
+ f.db.close();
 });
 
 test('owner books without personal data, at any minute or date, and can reuse a selected client',async()=>{

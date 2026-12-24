@@ -1,3 +1,4 @@
+import {ensureBookingNotes} from '../../../lib/booking-notes';
 import {checkoutPublicConfiguration,createCheckoutSession} from '../../../lib/stripe-checkout';
 import {visitList,putVisit} from '../../../lib/visits';
 import {stripeConfiguration,checkStripeConnection} from '../../../lib/stripe-config';
@@ -26,12 +27,21 @@ export const dynamic='force-dynamic';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const resources=['clients','suppliers','materials','expenses','incomes','orders'];
 async function schedule(){const s=await one("SELECT value FROM settings WHERE key='schedule'");return s?JSON.parse(s.value):{week:initial().week,exceptions:{}}}
-async function bookingData(){return(await all('SELECT b.*,c.first_name,c.last_name,c.phone,c.email FROM bookings b JOIN clients c ON c.id=b.client_id')).map(x=>({...camel(x),name:[x.first_name,x.last_name].filter(Boolean).join(' ')||'Sin nombre',price:x.price_confirmed?x.price_cents/100:null,paid:x.paid_cents/100}))}
-async function schedulingState(){const [hours,bookings,busy]=await Promise.all([schedule(),bookingData(),icloudBusy()]);return {...hours,bookings,busy}}
+async function bookingData(includeNotes=false){
+ if(includeNotes)await ensureBookingNotes();
+ const notesColumn=includeNotes?",COALESCE(n.notes,'') AS notes":"";
+ const notesJoin=includeNotes?' LEFT JOIN booking_notes n ON n.booking_id=b.id':'';
+ const rows=await all(`SELECT b.*,c.first_name,c.last_name,c.phone,c.email${notesColumn} FROM bookings b JOIN clients c ON c.id=b.client_id${notesJoin}`);
+ return rows.map(x=>({...camel(x),name:[x.first_name,x.last_name].filter(Boolean).join(' ')||'Sin nombre',price:x.price_confirmed?x.price_cents/100:null,paid:x.paid_cents/100}));
+}
+async function schedulingState(includeNotes=false){
+ const [hours,bookings,busy]=await Promise.all([schedule(),bookingData(includeNotes),icloudBusy()]);
+ return {...hours,bookings,busy};
+}
 async function reference(table:string,key:any,allowArchived=false){if(!key)return null;const r=await one(`SELECT * FROM ${table} WHERE id=?`,[required(key,'ID',80)]);if(!r||(!allowArchived&&r.archived))throw new InputError('El registro vinculado no existe o está archivado.');return r}
 async function state(){
  const [services,agenda,icloud,tables,lines,documents,visits,telegram,whatsapp,channel]=await Promise.all([
-  salonServices(true),schedulingState(),icloudStatus(),
+  salonServices(true),schedulingState(true),icloudStatus(),
   Promise.all(resources.map(async table=>[table,(await all(`SELECT * FROM ${table} ORDER BY created_at DESC`)).map(camel)])),
   all('SELECT * FROM order_lines'),all('SELECT * FROM documents ORDER BY created_at DESC'),
   visitList(),telegramStatus(),whatsappStatus(),setting('notifications_channel')
@@ -108,7 +118,7 @@ async function handler(request:Request){
  if(type==='telegram'&&method==='POST'){if(key==='pair')return json(await beginTelegramPair(actor));if(key==='connect')return json(await connectTelegram(actor));if(key==='webhook')return json(await enableTelegramWebhook(actor));if(key==='retry'){const status=await telegramStatus();if(!status.tokenSet||!status.connected)throw new InputError('Vincula primero el bot y el grupo.',503);await stmt("UPDATE notifications SET next_attempt_at=? WHERE status='pending' AND channel='telegram'",[now()]).run();return json(await flushTelegram(10))}}
  if(method==='POST'&&type==='bookings'&&!key)return json(await createAppointment(await request.json(),actor),201);
  if(method==='GET'&&['agenda','state'].includes(type))await ensureICloud();
- if(method==='GET'&&type==='agenda')return json({salonServices:await salonServices(true),...await schedulingState(),icloud:await icloudStatus(),clients:(await all('SELECT * FROM clients ORDER BY first_name')).map(camel),mode:import.meta.env.DEV?'local':'cloudflare',incomes:[]});
+ if(method==='GET'&&type==='agenda')return json({salonServices:await salonServices(true),...await schedulingState(true),icloud:await icloudStatus(),clients:(await all('SELECT * FROM clients ORDER BY first_name')).map(camel),mode:import.meta.env.DEV?'local':'cloudflare',incomes:[],visits:await visitList(),materials:(await all('SELECT * FROM materials ORDER BY name')).map(camel)});
  if(method==='GET'&&type==='state')return json(await state());
  if(method==='GET'&&type==='audit')return json((await all('SELECT * FROM audit_log ORDER BY at DESC LIMIT 10000')).map(camel));
  if(method==='GET'&&type==='documents'&&key){const d=await one('SELECT * FROM documents WHERE id=?',[key]);if(!d)throw new InputError('No se ha encontrado el documento.',404);const object=await env.BUCKET?.get(d.object_key);if(!object)throw new InputError('No se ha encontrado el archivo en el almacenamiento.',404);return new Response(object.body,{headers:{'Content-Type':d.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(d.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; sandbox"}})}

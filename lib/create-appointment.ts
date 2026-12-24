@@ -1,5 +1,5 @@
 import {resolveServices} from './salon-services';
-import {ensureICloud,icloudBusy} from './icloud';
+import {ensureBookingNotes} from './booking-notes';
 import {pushQueueStmt} from './push';
 import {InputError,required,text,date,email} from './accounting';
 import {calendarVersion,calendarBatch,one,all,stmt,id,now,auditStmt} from './store';
@@ -11,10 +11,10 @@ export async function createAppointment(b:any,actor:string){
  const duration=b.duration,day=date(b.date),time=required(b.time,'Hora',5);
  if(!validBookingDuration(duration))throw new InputError('Introduce una duración válida.');
  if(!['pending','confirmed'].includes(b.status))throw new InputError('Selecciona el estado de la cita.');
- await ensureICloud(true);
+ if(b.notes!==undefined)await ensureBookingNotes();
  const version=await calendarVersion();
  const bookings=await all('SELECT id,date,time,duration,status FROM bookings');
- if(!adminTimeAvailable({bookings,busy:await icloudBusy()},day,time,duration))throw new InputError('Esta hora no está disponible. Actualiza la agenda y elige otra.',409);
+ if(!adminTimeAvailable({bookings},day,time,duration))throw new InputError('Esta hora no está disponible. Actualiza la agenda y elige otra.',409);
  let client=b.clientId?await one('SELECT * FROM clients WHERE id=? AND archived=0',[required(b.clientId,'Cliente',80)]):null;
  if(b.clientId&&!client)throw new InputError('El cliente no existe o está archivado.');
  const commands:any[]=[],stamp=now();
@@ -27,6 +27,7 @@ export async function createAppointment(b:any,actor:string){
  }
  const key=id();commands.push(pushQueueStmt(b.status==='confirmed'?'confirm':'request',key,day,time));
  commands.push(stmt('INSERT INTO bookings(id,client_id,date,time,service,duration,price_cents,price_confirmed,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',[key,client.id,day,time,service.id,duration,0,0,b.status,stamp]),notificationStmt(key,b.status==='confirmed'?'confirm':'request',day,time,service.id,false,duration,service.label),auditStmt(actor,'bookings',key,'create',null,{clientId:client.id,date:day,time,service:service.id,duration,status:b.status}));
+ if(b.notes!==undefined)commands.push(stmt('INSERT INTO booking_notes(booking_id,notes) VALUES(?,?)',[key,text(b.notes,3000)]));
  await calendarBatch(version,commands);
  try{await flushNotifications(1)}catch{}
  return {id:key,date:day,time,status:b.status};

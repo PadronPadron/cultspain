@@ -1,14 +1,14 @@
+import {ensureBookingNotes} from './booking-notes';
 import {resolveServices,salonServiceTitle} from './salon-services';
-import {ensureICloud,icloudBusy} from './icloud';
 import {pushQueueStmt} from './push';
 import {InputError,text,required,cents,date} from './accounting';
 import {calendarVersion,one,stmt,calendarBatch,auditStmt,all,id,now} from './store';
 import {notificationStmt,flushNotifications} from './notifications';
 // @ts-ignore Shared scheduling rules.
 import {bookingServices,adminTimeAvailable,bookingEnd,validBookingDuration,initial} from '../public/model.js';
-async function schedulingState(){const saved=await one("SELECT value FROM settings WHERE key='schedule'");const schedule=saved?JSON.parse(saved.value):{week:initial().week,exceptions:{}};return {...schedule,busy:await icloudBusy(),bookings:await all('SELECT id,date,time,duration,status FROM bookings')}}
+async function schedulingState(){return {bookings:await all('SELECT id,date,time,duration,status FROM bookings')}}
 export async function changeBooking(key:string,b:any,actor:string,notifyNow=true){
-  if(['confirm','reschedule','status'].includes(b.action))await ensureICloud(true);
+  if(b.notes!==undefined)await ensureBookingNotes();
   const version=await calendarVersion(),old=await one('SELECT * FROM bookings WHERE id=?',[key]);
   if(!old)throw new InputError('No se ha encontrado el registro.',404);
   if(b.expectedDate!==undefined&&(b.expectedDate!==old.date||b.expectedTime!==old.time)||b.expectedStatus!==undefined&&b.expectedStatus!==old.status)throw new InputError('La cita ha cambiado. Actualiza su estado antes de continuar.',409);
@@ -37,6 +37,7 @@ export async function changeBooking(key:string,b:any,actor:string,notifyNow=true
    }
    if(b.action==='confirm')commands.push(stmt("UPDATE bookings SET status='confirmed' WHERE id=?",[key]));
   }
+  else if(b.action==='notes'){}
   else if(b.action==='status'){
    if(!['pending','confirmed','completed','cancelled'].includes(b.status))throw new InputError('Selecciona un estado válido.');
    if(b.status===old.status)return {id:key};
@@ -49,6 +50,11 @@ export async function changeBooking(key:string,b:any,actor:string,notifyNow=true
   else if(b.action==='cancel'&&['pending','confirmed','completed'].includes(old.status))commands.push(stmt("UPDATE bookings SET status='cancelled' WHERE id=?",[key]),stmt('DELETE FROM booking_minutes WHERE booking_id=?',[key]));
   else if(b.action==='pay'&&old.status==='completed'&&old.paid_cents===0){if(await one('SELECT id FROM incomes WHERE booking_id=?',[key]))throw new InputError('La cita ya tiene un cobro registrado. Edita o restaura ese ingreso en Finanzas.',409);const amount=cents(b.paidCents);if(amount===0)throw new InputError('Introduce el importe realmente recibido.');commands.push(stmt('UPDATE bookings SET price_cents=?,price_confirmed=1,paid_cents=?,paid_date=? WHERE id=?',[amount,amount,date(b.date),key]),stmt("INSERT INTO incomes(id,created_at,updated_at,date,category,description,client_id,booking_id,amount_cents,payment_method) VALUES(?,?,?,?,?,?,?,?,?,?)",[id(),now(),now(),date(b.date),'Servicios','Cobro de cita',old.client_id,key,amount,'other']));}
   else throw new InputError('Esta acción ya se ha realizado o no está disponible.',409);
+  if(b.notes!==undefined){
+   const previous=await one('SELECT notes FROM booking_notes WHERE booking_id=?',[key]);
+   if(b.expectedNotes!==undefined&&b.expectedNotes!==(previous?.notes||''))throw new InputError('La nota ha cambiado. Actualiza la página.',409);
+   commands.push(stmt('INSERT INTO booking_notes(booking_id,notes) VALUES(?,?) ON CONFLICT(booking_id) DO UPDATE SET notes=excluded.notes',[key,text(b.notes,3000)]));
+  }
   if(['confirm','reschedule','cancel'].includes(b.action))commands.push(notificationStmt(key,b.action,b.action==='reschedule'?b.date:old.date,b.action==='reschedule'?b.time:old.time,b.service||old.service,old.status==='pending'&&b.action==='reschedule',b.action==='cancel'?old.duration:b.duration,await salonServiceTitle(b.service||old.service)));
   if(['confirm','reschedule','cancel'].includes(b.action))commands.push(pushQueueStmt(b.action,key,b.action==='reschedule'?b.date:old.date,b.action==='reschedule'?b.time:old.time));
   commands.push(auditStmt(actor,'bookings',key,b.action,old,b));

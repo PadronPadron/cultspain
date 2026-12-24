@@ -72,7 +72,7 @@ function bookings() {
  }
  $('#booking-summary').textContent = `Solicitudes pendientes: ${state.bookings.filter(b => b.status === 'pending').length}. Las solicitudes pendientes reservan el horario.`;
  const conflicts=state.bookings.filter(b=>['pending','confirmed'].includes(b.status)&&(state.busy||[]).some(x=>overlaps(calendarMinute(b.date,b.time),calendarMinute(b.date,b.time)+b.duration,calendarMinute(x.date,x.time),calendarMinute(x.date,x.time)+x.duration)));
- if((state.busy||[]).length)$('#booking-summary').textContent+=' Los bloques «Ocupado · iCloud» no admiten reservas.';
+ if((state.busy||[]).length)$('#booking-summary').textContent+=' Los bloques de iCloud solo limitan las reservas online.';
  if(conflicts.length)$('#booking-summary').textContent+=` Atención: ${conflicts.length} citas coinciden con eventos de iCloud. Revisa: ${conflicts.map(b=>b.date+' '+b.time).join(', ')}.`;
  if(state.icloud?.sources.some(s=>s.error))$('#booking-summary').textContent+=' iCloud no se ha podido actualizar. Se conservan los bloqueos anteriores; las nuevas reservas están pausadas.';
  $('#booking-calendar').setAttribute('aria-pressed' , agendaMode === 'calendar');
@@ -113,7 +113,7 @@ function manageRecord(type,key){
  if(type==='suppliers'){details=line('NIF / CIF',r.nif)+line('Contacto',r.contact)+line('Teléfono',r.phone)+line('Email',r.email)+line('Dirección',r.address)+line('Notas',r.notes);actions=recordActions(type,r)+btn('Adjuntar documento',`data-upload-type="${type}" data-id="${key}"`);}
  if(type==='orders'){details=line('Fecha',r.date)+line('Proveedor',JSON.parse(r.supplierSnapshot).name)+line('Estado',statuses[r.status])+line('Total sin impuestos',eu(r.totalCents))+r.lines.map(l=>line(l.name,`${l.quantity} ${l.unit} × ${eu(l.priceCents)} = ${eu(l.totalCents)}`)).join('')+line('Notas',r.notes);actions=(r.status==='draft'?btn('Editar',`data-edit="orders" data-id="${key}"`):'')+btn('Estado',`data-order-status="${key}"`)+btn('Imprimir / PDF',`data-print-order="${key}"`)+btn('Adjuntar documento',`data-upload-type="orders" data-id="${key}"`);}
  if(type==='documents'){details=line('Fecha',r.date)+line('Tipo',kinds[r.kind])+line('Número',r.number)+line('Vínculo',linkName(r))+line('Tamaño',`${(r.size/1024).toFixed(1)} KB`)+line('SHA-256',r.sha256)+line('Notas',r.notes);actions=`<a class="compact-button" href="/api/admin/documents/${key}">Descargar</a>`+btn('Datos del documento',`data-edit-document="${key}"`)+btn(r.archived?'Restaurar':'Archivar',`data-archive="documents" data-id="${key}"`);}
- $('#client-detail').innerHTML=`<p class="eyebrow">${esc(labels[type])}${r.archived?' · ARCHIVADO':''}</p><h2>${esc(heading)}</h2>${details}<div class="booking-manage-actions">${actions}${row.status==='completed'&&!appointmentApp?btn('Ficha técnica / materiales',`data-booking-visit="${row.id}"`):''}</div>`;dialog.showModal();
+ $('#client-detail').innerHTML=`<p class="eyebrow">${esc(labels[type])}${r.archived?' · ARCHIVADO':''}</p><h2>${esc(heading)}</h2>${details}<div class="booking-manage-actions">${actions}</div>`;dialog.showModal();
 }
 function archiveRecord(type,key){
  const r=state[type].find(x=>x.id===key),action=r.archived?'restore':'archive',label=type==='incomes'?'ingreso':type==='expenses'?'gasto':'registro',needsReason=['incomes','expenses'].includes(type);
@@ -163,9 +163,9 @@ function serviceView(){const rows=services.filter(s=>includeArchived||s.active);
 function editSalonService(key){const s=services.find(s=>s.id===key)||{};openModal(s.id?'Editar servicio':'Nuevo servicio',field('Nombre','name',s.name||'','text','required maxlength="180"')+select('Categoría','group',serviceGroups.map(g=>`<option value="${g.id}" ${g.id===s.group?'selected':''}>${esc(g.name)}</option>`).join(''))+field('Duración orientativa, minutos','duration',s.duration||'','number','min="1" step="1"')+area('Descripción','description',s.description||'')+`<label class="span-2"><input type="checkbox" name="bookable" ${s.bookable?'checked':''}> Permitir reserva online</label><label class="span-2"><input type="checkbox" name="estimated" ${s.estimated?'checked':''}> Duración orientativa</label><label class="span-2"><input type="checkbox" name="consultation" ${s.consultation?'checked':''}> Consulta previa</label>`,d=>api('services'+(s.id?'/'+s.id:''),s.id?'PUT':'POST',{...Object.fromEntries(d),duration:d.get('duration')?Number(d.get('duration')):null,bookable:d.has('bookable'),estimated:d.has('estimated'),consultation:d.has('consultation'),revision:s.revision}));}
 function createBooking(date=agendaDate){
  if(!state)return;
- openModal('Nueva cita',select('Cliente','clientId','<option value="">Nuevo cliente / sin datos</option>'+state.clients.filter(c=>!c.archived).map(c=>`<option value="${c.id}">${esc(fn(c))} · ${esc(c.phone||c.email||c.id.slice(0,8))}</option>`).join(''))+field('Nombre (opcional)','firstName','','text','maxlength="100"')+field('Apellidos (opcional)','lastName','','text','maxlength="100"')+field('Teléfono (opcional)','phone','','tel','maxlength="30"')+field('Email (opcional)','email','','email','maxlength="254"')+serviceChecklist([bookingServices[0]?.id].filter(Boolean))+field('Duración, minutos','duration',bookingServices[0]?.duration||60,'number','required min="1" step="1"')+field('Fecha','date',date,'date','required')+field('Hora','time','10:00','time','required step="60"')+select('Estado','status','<option value="confirmed">Confirmada</option><option value="pending">Pendiente de confirmar</option>')+'<p id="new-booking-note" class="caption span-2" aria-live="polite"></p>',d=>api('bookings','POST',{clientId:d.get('clientId'),firstName:d.get('firstName'),lastName:d.get('lastName'),phone:d.get('phone'),email:d.get('email'),services:d.getAll('services'),duration:Number(d.get('duration')),date:d.get('date'),time:d.get('time'),status:d.get('status')}),r=>{agendaDate=r.date;switchView('bookings')});
+ openModal('Nueva cita',select('Cliente','clientId','<option value="">Nuevo cliente / sin datos</option>'+state.clients.filter(c=>!c.archived).map(c=>`<option value="${c.id}">${esc(fn(c))} · ${esc(c.phone||c.email||c.id.slice(0,8))}</option>`).join(''))+field('Nombre (opcional)','firstName','','text','maxlength="100"')+field('Apellidos (opcional)','lastName','','text','maxlength="100"')+field('Teléfono (opcional)','phone','','tel','maxlength="30"')+field('Email (opcional)','email','','email','maxlength="254"')+serviceChecklist([bookingServices[0]?.id].filter(Boolean))+field('Duración, minutos','duration',bookingServices[0]?.duration||60,'number','required min="1" step="1"')+field('Fecha','date',date,'date','required')+field('Hora','time','10:00','time','required step="60"')+select('Estado','status','<option value="confirmed">Confirmada</option><option value="pending">Pendiente de confirmar</option>')+area('Nota de la cita','notes')+'<p id="new-booking-note" class="caption span-2" aria-live="polite"></p>',d=>api('bookings','POST',{clientId:d.get('clientId'),firstName:d.get('firstName'),lastName:d.get('lastName'),phone:d.get('phone'),email:d.get('email'),services:d.getAll('services'),duration:Number(d.get('duration')),date:d.get('date'),time:d.get('time'),status:d.get('status'),notes:d.get('notes')}),r=>{agendaDate=r.date;switchView('bookings')});
  const f=$('#editor-form');
- const update=()=>{const available=f.querySelector('[name=services]:checked')&&adminTimeAvailable(state,f.elements.date.value,f.elements.time.value,Number(f.elements.duration.value));f.querySelector('[type=submit]').disabled=!available;$('#new-booking-note').textContent=available?'Hora local de Lugo. Puedes reservar fuera del horario habitual. Los datos del cliente son opcionales.':'Revisa la fecha, la hora y la duración: la cita no puede solaparse con otra reserva ni con iCloud.'};
+ const update=()=>{const available=f.querySelector('[name=services]:checked')&&adminTimeAvailable(state,f.elements.date.value,f.elements.time.value,Number(f.elements.duration.value));f.querySelector('[type=submit]').disabled=!available;$('#new-booking-note').textContent=available?'Hora local de Lugo. Puedes reservar fuera del horario habitual. Los datos del cliente son opcionales.':'Revisa la fecha, la hora y la duración: la cita no puede solaparse con otra reserva.'};
  f.elements.clientId.onchange=()=>{const c=state.clients.find(c=>c.id===f.elements.clientId.value);for(const k of ['firstName','lastName','phone','email']){f.elements[k].value=c?.[k]||'';f.elements[k].disabled=!!c;}};
  f.querySelectorAll('[name=services]').forEach(input=>input.onchange=()=>{f.elements.duration.value=selectedDuration(f);update()});
  for(const name of ['date','time','duration'])f.elements[name].oninput=update;update();
@@ -192,7 +192,7 @@ function rescheduleBooking(key,confirming=false,targetDate){
   submit.disabled=!fits;
   if(confirming)submit.textContent=valid?`Confirmar · ${duration} min`:'Confirmar cita';
   $('#duration-availability').textContent=!valid?'Introduce una duración de al menos un minuto, sin decimales.'
-   :fits?`Fin: ${bookingFinishFormat.format(end)}. Se reservan 15 minutos adicionales de margen.`
+   :fits?`Fin: ${bookingFinishFormat.format(end)}.`
    :'No hay una hora disponible para esta duración. Revisa si se solapa con otra cita.';
  }
  form.elements.duration.oninput=updateNote;form.querySelectorAll('[name=services]').forEach(input=>input.onchange=()=>{form.elements.duration.value=selectedDuration(form);updateNote()});
@@ -225,17 +225,122 @@ function contactPhone(phone) {
  const call=number?'+'+number:/^\+?\d{6,15}$/.test(compact)?compact:'';
  return `<div class="detail-line"><span>Teléfono</span><div class="detail-phone">${call?`<a class="booking-phone-link" href="tel:${call}">${esc(phone)}</a>`:`<span>${esc(phone)||'No indicado'}</span>`}${link}</div></div>`;
 }
+function inlineForm(id, fields){
+ return `<form id="${id}" class="editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p><button class="button light" type="submit">Guardar</button></div></form>`;
+}
+
+function reopenWithDrafts(reopen,savedId){
+ const drafts=['inline-booking','inline-client'].filter(id=>id!==savedId)
+  .map(id=>[id,document.getElementById(id)]).filter(([,form])=>form)
+  .map(([id,form])=>[id,new FormData(form)]);
+ reopen();
+ for(const [id,draft] of drafts){
+  const form=document.getElementById(id);
+  if(!form)continue;
+  for(const field of form.elements){
+   if(field.type==='checkbox')field.checked=draft.getAll(field.name).includes(field.value);
+   else if(draft.has(field.name))field.value=draft.get(field.name);
+  }
+ }
+}
+
+function bindInlineForm(id, save, reopen){
+ const form=document.getElementById(id);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const button=form.querySelector('[type=submit]');
+  if(button.disabled)return;
+  button.disabled=true;
+  const message=form.querySelector('[role=alert]');
+  message.textContent='';
+  try{
+   await save(new FormData(form));
+   await refresh();
+   if(dialog.open&&form.isConnected){reopenWithDrafts(reopen,id);feedback('Datos guardados.');}
+  }catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
+ };
+}
+
+function clientFields(client){
+ return field('Nombre','firstName',client.firstName,'text','maxlength="100"')
+  +field('Apellidos','lastName',client.lastName,'text','maxlength="100"')
+  +field('Teléfono','phone',client.phone,'tel','maxlength="30"')
+  +field('Email','email',client.email,'email','maxlength="254"')
+  +field('NIF','nif',client.nif,'text','maxlength="30"')
+  +field('Dirección de facturación','address',client.address,'text','maxlength="500"')
+  +area('Notas del cliente','notes',client.notes);
+}
+
+function bindClientFields(client,reopen){
+ bindInlineForm('inline-client',data=>api('clients/'+client.id,'PUT',{
+  ...Object.fromEntries(data),revision:client.revision
+ }),reopen);
+}
+
+function clientHistory(clientId,except){
+ const rows=state.bookings.filter(b=>b.clientId===clientId&&b.id!==except)
+  .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ return `<h3>Citas del cliente</h3>${rows.length?`<ul class="client-appointment-history">${rows.map(b=>`<li><button type="button" class="row-action" data-manage-booking="${esc(b.id)}">${esc(b.date)} · ${esc(b.time)} · ${esc(service(b.service))}</button> <small>${esc(statuses[b.status])}</small></li>`).join('')}</ul>`:'<p>No hay otras citas registradas.</p>'}`;
+}
+
 function showBooking(key){
- const row=state.bookings.find(b=>b.id===key);if(!row)return;
- const client=state.clients.find(c=>c.id===row.clientId),clientName=client?[client.firstName,client.lastName].filter(Boolean).join(' '):row.name;
- const name=clientName&&clientName!=='Sin nombre'?clientName:'Cliente sin nombre',phone=client?.phone||row.phone||'',email=client?.email||row.email||'';
+ const row=state.bookings.find(b=>b.id===key);
+ if(!row)return;
+ const client=state.clients.find(c=>c.id===row.clientId);
  if(dialog.open)dialog.close();
- const actions=btn('Cambiar estado',`data-booking="status" data-id="${row.id}"`)+(['pending','confirmed','completed'].includes(row.status)?(row.status==='pending'?btn('Confirmar',`data-booking="confirm" data-id="${row.id}"`):'')+btn('Fecha / hora / duración',`data-booking="reschedule" data-id="${row.id}"`)+(row.status==='confirmed'?btn('Completar',`data-booking="complete" data-id="${row.id}"`):'')+btn(row.status==='pending'?'Rechazar':'Cancelar',`data-booking="cancel" data-id="${row.id}"`):row.status==='completed'&&!appointmentApp?receiptAction(row):'')+(row.status==='completed'&&!appointmentApp?receiptAction(row):'');
- $('#client-detail').innerHTML=`<p class="eyebrow">CITA · CLIENTE</p><h2>${esc(name)}</h2><div class="booking-client-summary">${contactPhone(phone)}<div class="detail-line"><span>Email</span><span>${email?`<a href="mailto:${encodeURIComponent(email)}">${esc(email)}</a>`:'No indicado'}</span></div>${client?.notes?`<div class="booking-client-notes"><small>Notas del cliente</small><p>${esc(client.notes)}</p></div>`:''}</div><div class="detail-line"><span>Fecha y hora</span><strong>${esc(row.date)} · ${esc(row.time)}</strong></div><div class="detail-line"><span>Servicio</span><span>${esc(service(row.service))}</span></div><div class="detail-line"><span>Duración${row.status==='pending'?' provisional':''}</span><span>${row.duration} min</span></div><div class="detail-line"><span>Fin</span><span>${bookingFinishFormat.format(bookingEnd(row.date,row.time,row.duration))}</span></div><div class="detail-line"><span>Estado</span><span>${esc(statuses[row.status])}</span></div><div class="booking-manage-actions">${actions}${row.status==='completed'&&!appointmentApp?btn('Ficha técnica / materiales',`data-booking-visit="${row.id}"`):''}</div><p>${btn('Ficha e historial',`data-client="${row.clientId}"`)}</p>`;
+ const scheduleFields=row.status==='cancelled'?'':field('Fecha','date',row.date,'date','required')
+  +field('Hora','time',row.time,'time','required')
+  +field('Duración, minutos','duration',row.duration,'number','required min="1" step="1"')
+  +serviceChecklist(row.service.split('|'));
+ const reopen=()=>showBooking(key);
+ const statusOptions=Object.entries(statuses).filter(([id])=>['pending','confirmed','completed','cancelled'].includes(id))
+  .map(([id,label])=>`<option value="${id}" ${id===row.status?'selected':''}>${esc(label)}</option>`).join('');
+ $('#client-detail').innerHTML=`<h2>${esc(client?fn(client):row.name)}</h2>
+  ${inlineForm('inline-booking',scheduleFields+area('Nota de la cita','notes',row.notes))}
+  <label class="inline-booking-status">Estado <select id="inline-status">${statusOptions}</select></label>
+  <p id="inline-status-error" role="alert"></p>
+  ${row.status==='completed'&&!appointmentApp?receiptAction(row)+btn('Ficha técnica / materiales',`data-booking-visit="${row.id}"`):''}
+  ${client?`<h3>Ficha del cliente</h3>${contactPhone(client.phone)}${inlineForm('inline-client',clientFields(client))}`:''}
+  ${clientHistory(row.clientId,key)}${visitHistory(row.clientId)}`;
+ bindInlineForm('inline-booking',data=>{
+  const selected=data.getAll('services');
+  const duration=Number(data.get('duration'));
+  const changed=row.status!=='cancelled'&&(data.get('date')!==row.date||data.get('time')!==row.time||
+   duration!==row.duration||selected.slice().sort().join('|')!==row.service.split('|').sort().join('|'));
+  return api('bookings/'+key,'PUT',{
+   action:changed?'reschedule':'notes',notes:data.get('notes'),expectedNotes:row.notes||'',
+   expectedDate:row.date,expectedTime:row.time,expectedDuration:row.duration,expectedService:row.service,
+   expectedStatus:row.status,...(changed?{date:data.get('date'),time:data.get('time'),duration,services:selected}:{})
+  });
+ },reopen);
+ if(client)bindClientFields(client,reopen);
+ const status=$('#inline-status');
+ status.onchange=async()=>{
+  const next=status.value;
+  status.disabled=true;
+  try{
+   const action=next==='cancelled'?'cancel':next==='confirmed'&&row.status==='pending'?'confirm':next==='completed'&&row.status==='confirmed'?'complete':'status';
+   await api('bookings/'+key,'PUT',{action,status:next,expectedStatus:row.status,expectedDate:row.date,expectedTime:row.time});
+   await refresh();
+   if(status.isConnected&&dialog.open)reopenWithDrafts(reopen);
+  }catch(error){status.value=row.status;$('#inline-status-error').textContent=error.message;}
+  finally{status.disabled=false;}
+ };
  dialog.showModal();
 }
 
-function showClient(key){if(dialog.open)dialog.close();const r=state.clients.find(x=>x.id===key);if(!r)return;$('#client-detail').innerHTML=`<p class="eyebrow">FICHA DE CLIENTE</p><h2>${esc(fn(r))}</h2>${contactPhone(r.phone)}<div class="detail-line"><span>Email</span><span>${esc(r.email)}</span></div><div class="detail-line"><span>Notas</span><span>${esc(r.notes)}</span></div><p style="margin-top:20px">${btn('Editar ficha',`data-edit="clients" data-id="${r.id}"`)}</p>${visitHistory(key)}<h3>Citas del cliente</h3>${bookingTable(state.bookings.filter(b=>b.clientId===key))}`;dialog.showModal()}
+function showClient(key){
+ const client=state.clients.find(c=>c.id===key);
+ if(!client)return;
+ if(dialog.open)dialog.close();
+ const reopen=()=>showClient(key);
+ $('#client-detail').innerHTML=`<h2>${esc(fn(client))}</h2>${contactPhone(client.phone)}
+  ${inlineForm('inline-client',clientFields(client))}
+  ${clientHistory(key)}${visitHistory(key)}`;
+ bindClientFields(client,reopen);
+ dialog.showModal();
+}
 async function perform(action,message='Guardado.'){try{await action();await refresh();feedback(message)}catch(e){feedback(e.message)}}
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 const csv=rows=>rows.map(r=>r.map(v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}).join(';')).join('\r\n');
