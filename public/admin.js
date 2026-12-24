@@ -288,9 +288,13 @@ function enableInlineRows(form,save,reopen){
  footer.hidden=true;
  const snapshot=()=>JSON.stringify([...new FormData(form)]);
  let saving=false;
- async function commit(){
+ async function commit(closeCard=false){
   if(!active||saving)return;
-  if(snapshot()===active.original){active.close();return;}
+  if(snapshot()===active.original){
+   active.close();
+   if(closeCard)dialog.close();
+   return;
+  }
   if(!form.reportValidity())return;
   saving=true;
   const message=footer.querySelector('[role=alert]');
@@ -301,7 +305,12 @@ function enableInlineRows(form,save,reopen){
   try{
    await save(data);
    await refresh();
-   if(dialog.open&&form.isConnected){editScope.abort();reopen();feedback('Datos guardados.');}
+   if(dialog.open&&form.isConnected){
+    editScope.abort();
+    if(closeCard)dialog.close();
+    else reopen();
+    feedback('Datos guardados.');
+   }
   }catch(error){message.textContent=error.message;}
   finally{
    for(const control of controls)control.disabled=false;
@@ -351,7 +360,7 @@ function enableInlineRows(form,save,reopen){
    if(field.contains(event.target))return;
    event.preventDefault();
    event.stopImmediatePropagation();
-   void commit();
+   void commit(Boolean(event.target.closest('.dialog-close')));
   };
   const open=()=>{
    const current=dialog.querySelector('.inline-row-active');

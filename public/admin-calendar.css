@@ -195,3 +195,7 @@
   font-size: 16px;
 }
 #client-detail .editor-form .form-footer:not(:has([role="alert"]:not(:empty))) { display: none; }
+#client-dialog > .dialog-close { position: relative; z-index: 2; }
+@media (max-width: 760px) {
+  #client-dialog > .dialog-close { position: sticky; top: 0; }
+}
