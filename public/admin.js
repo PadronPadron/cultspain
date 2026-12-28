@@ -354,7 +354,7 @@ function contactPhone(phone) {
  return `<div class="detail-line"><span>Teléfono</span><div class="detail-phone">${call?`<a class="booking-phone-link" href="tel:${call}">${esc(phone)}</a>`:`<span>${esc(phone)||'No indicado'}</span>`}${link}</div></div>`;
 }
 function inlineForm(id, fields){
- return `<form id="${id}" class="editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p></div></form>`;
+ return `<form id="${id}" class="editor-form inline-editor-form">${fields}<div class="span-2 form-footer"><p role="alert"></p></div></form>`;
 }
 
 function enableInlineRows(form,save,reopen){
